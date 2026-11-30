@@ -73,8 +73,8 @@ afterEvaluate {
             release(MavenPublication) {
                 from components.release
 
-                groupId = 'com.arthenica'
-                artifactId = 'ffmpeg-kit-full'
+                groupId = 'com.beeper'
+                artifactId = 'ffmpeg-kit'
                 version = "6.0-4"
             }
         }
