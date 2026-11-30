@@ -105,8 +105,7 @@ while [ ! $# -eq 0 ]; do
   --full)
     BUILD_FULL="1"
     ;;
-  --full-release)
-    BUILD_FULL="1"
+  --release)
     BUILD_RELEASE="1"
     ;;
   --enable-gpl)
