@@ -109,6 +109,9 @@ while [ ! $# -eq 0 ]; do
     BUILD_FULL="1"
     BUILD_RELEASE="1"
     ;;
+  --release)
+    BUILD_RELEASE="1"
+    ;;
   --enable-gpl)
     export GPL_ENABLED="yes"
     ;;

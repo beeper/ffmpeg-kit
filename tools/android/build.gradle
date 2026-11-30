@@ -75,7 +75,7 @@ afterEvaluate {
 
                 groupId = 'com.arthenica'
                 artifactId = 'ffmpeg-kit-full'
-                version = "6.0-3"
+                version = "6.0-4"
             }
         }
 
