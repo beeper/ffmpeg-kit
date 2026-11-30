@@ -82,7 +82,7 @@ afterEvaluate {
         repositories {
             maven {
                 name = "GitHubPackages"
-                url = uri("https://maven.pkg.github.com/beeper/beeper-android")
+                url = uri("https://maven.pkg.github.com/beeper/ffmpeg-kit")
                 credentials {
                     username = System.getenv("GITHUB_USERNAME") ?: providers.gradleProperty("githubUsername")
                     password = System.getenv("GITHUB_TOKEN") ?: providers.gradleProperty("githubPassword")
