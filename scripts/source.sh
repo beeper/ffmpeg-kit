@@ -18,12 +18,12 @@ get_library_source() {
     ;;
   cpu-features)
     SOURCE_REPO_URL="https://github.com/arthenica/cpu_features"
-    SOURCE_ID="v0.8.0"
+    SOURCE_ID="v0.11.0"
     SOURCE_TYPE="TAG"
     ;;
   dav1d)
     SOURCE_REPO_URL="https://github.com/arthenica/dav1d"
-    SOURCE_ID="1.5.1"
+    SOURCE_ID="1.5.5"
     SOURCE_TYPE="TAG"
     ;;
   expat)
@@ -103,7 +103,7 @@ get_library_source() {
     ;;
   libiconv)
     SOURCE_REPO_URL="https://github.com/arthenica/libiconv"
-    SOURCE_ID="v1.17"
+    SOURCE_ID="v1.19.1"
     SOURCE_TYPE="TAG"
     ;;
   libilbc)
@@ -113,7 +113,7 @@ get_library_source() {
     ;;
   libogg)
     SOURCE_REPO_URL="https://github.com/arthenica/ogg"
-    SOURCE_ID="v1.3.5"
+    SOURCE_ID="v1.3.6"
     SOURCE_TYPE="TAG"
     ;;
   libpng)
@@ -133,7 +133,7 @@ get_library_source() {
     ;;
   libtheora)
     SOURCE_REPO_URL="https://github.com/arthenica/theora"
-    SOURCE_ID="v1.1.1"
+    SOURCE_ID="v1.2.0"
     SOURCE_TYPE="TAG"
     ;;
   libuuid)
@@ -153,12 +153,12 @@ get_library_source() {
     ;;
   libvpx)
     SOURCE_REPO_URL="https://github.com/arthenica/libvpx"
-    SOURCE_ID="v1.15.1"
+    SOURCE_ID="v1.17.0"
     SOURCE_TYPE="TAG"
     ;;
   libwebp)
     SOURCE_REPO_URL="https://github.com/arthenica/libwebp"
-    SOURCE_ID="v1.5.0"
+    SOURCE_ID="v1.6.0"
     SOURCE_TYPE="TAG"
     ;;
   libxml2)
@@ -178,7 +178,7 @@ get_library_source() {
     ;;
   openh264)
     SOURCE_REPO_URL="https://github.com/arthenica/openh264"
-    SOURCE_ID="v2.3.1"
+    SOURCE_ID="v2.7.0"
     SOURCE_TYPE="TAG"
     ;;
   openssl)
@@ -188,7 +188,7 @@ get_library_source() {
     ;;
   opus)
     SOURCE_REPO_URL="https://github.com/arthenica/opus"
-    SOURCE_ID="v1.5.2"
+    SOURCE_ID="v1.6.1"
     SOURCE_TYPE="TAG"
     ;;
   rubberband)
