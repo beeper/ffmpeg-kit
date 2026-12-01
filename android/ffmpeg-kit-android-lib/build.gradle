@@ -11,8 +11,8 @@ android {
     defaultConfig {
         minSdk 24
         targetSdk 35
-        versionCode 240600
-        versionName "6.0"
+        versionCode 240810
+        versionName "8.1"
         project.archivesBaseName = "ffmpeg-kit"
         consumerProguardFiles "consumer-rules.pro"
     }
@@ -75,7 +75,7 @@ afterEvaluate {
 
                 groupId = 'com.beeper'
                 artifactId = 'ffmpeg-kit'
-                version = "6.0-4"
+                version = "8.1-1"
             }
         }
 

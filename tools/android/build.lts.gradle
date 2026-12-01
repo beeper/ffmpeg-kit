@@ -10,8 +10,8 @@ android {
     defaultConfig {
         minSdk 16
         targetSdk 35
-        versionCode 160600
-        versionName "6.0.LTS"
+        versionCode 160810
+        versionName "8.1.LTS"
         project.archivesBaseName = "ffmpeg-kit"
         consumerProguardFiles "consumer-rules.pro"
     }
