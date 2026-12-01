@@ -1,0 +1,78 @@
+# Maintaining beeper/ffmpeg-kit
+
+Upstream ffmpeg-kit (arthenica) is retired. This fork builds FFmpeg for Android and iOS from one branch, `main`.
+
+## Why updating FFmpeg is hard here
+
+ffmpeg-kit doesn't just link FFmpeg's libraries. It also compiles its own modified copies of FFmpeg's command-line tools (`fftools/`), so that `ffmpeg` and `ffprobe` commands run in-process with ffmpeg-kit's sessions, cancel support, log redirection and statistics callbacks. Those copies live at:
+
+- `android/ffmpeg-kit-android-lib/src/main/cpp/fftools_*`
+- `apple/src/fftools_*`
+
+FFmpeg's libraries and fftools change together, so bumping `scripts/source.sh` to a new FFmpeg version also means updating these copies. Upstream ffmpeg-kit did that by hand, re-diffing thousands of lines per release, and stalled at 6.x.
+
+## The vendor branch
+
+`vendor/fftools` holds **unmodified** FFmpeg `fftools/` sources, one commit per FFmpeg tag, at the same `fftools_*` paths we use. `main` records each of those commits as merged. So for git:
+
+- the merge base of `main` and `vendor/fftools` is the FFmpeg version our copies are currently based on, and
+- `git diff vendor/fftools main -- android/ffmpeg-kit-android-lib/src/main/cpp/fftools_* apple/src/fftools_*` is exactly our change set on top of FFmpeg.
+
+Merging a new vendor commit is then a normal three-way merge. Git applies upstream's changes wherever they don't touch our changes, and conflicts only where they do.
+
+Rules for `vendor/fftools`:
+
+- Only pristine upstream files: no ffmpeg-kit changes, no fixes, no renamed includes.
+- One commit per FFmpeg tag. The subject is `Import fftools from FFmpeg <tag>`, and the body names the upstream commit hash.
+- Add new upstream files that `ffmpeg` or `ffprobe` need, and delete files upstream removed, in the same commit.
+- Never rebase or force-push it. `main` depends on its history.
+
+## Bumping FFmpeg
+
+1. Import the new fftools on the vendor branch. `<tag>` is the FFmpeg tag, e.g. `n8.1.3`:
+
+   ```sh
+   git clone --branch <tag> --depth 1 https://git.ffmpeg.org/ffmpeg.git /tmp/ffmpeg
+   git switch vendor/fftools
+   for dir in android/ffmpeg-kit-android-lib/src/main/cpp apple/src; do
+     for f in "$dir"/fftools_*; do
+       src=/tmp/ffmpeg/fftools/$(basename "$f" | sed 's/^fftools_//')
+       if [ -f "$src" ]; then cp "$src" "$f"; else git rm -q "$f"; fi
+     done
+     # then copy in any new upstream files the build needs, as fftools_<name>
+   done
+   git commit -m "Import fftools from FFmpeg <tag>" -m "Upstream: https://git.ffmpeg.org/ffmpeg.git <tag> (<commit>)"
+   ```
+
+2. Merge it into a branch off `main` and resolve the conflicts:
+
+   ```sh
+   git switch -c <your-branch> main
+   git merge vendor/fftools
+   ```
+
+   Conflicts are places where upstream changed code that ffmpeg-kit also changed. Keep upstream's new logic and re-apply our change to it. New upstream files may also need our changes, such as the `fftools_` include names and the hooks into ffmpeg-kit's session state.
+
+3. Bump `SOURCE_ID` for `ffmpeg` in `scripts/source.sh` to the same tag.
+
+4. Check the component allowlists in `scripts/android/ffmpeg.sh` and `scripts/apple/ffmpeg.sh` against the new version. Components get renamed or removed, and configure only warns about names it doesn't recognize. Make sure `build.log` doesn't contain `did not match anything` or `not all dependencies are satisfied`.
+
+5. Add any new `fftools_*.c` files to `android/jni/Android.mk` and the Apple build.
+
+6. Build both platforms and compare them against the previous release with the same command set before publishing.
+
+For a point release (e.g. 8.1.3 to 8.1.4), steps 2, 4 and 5 are usually empty or trivial.
+
+## Attribution
+
+Git authorship names whoever actually made the commit. When code from ffmpeg-kit or FFmpeg is carried over or reworked, keep the existing copyright headers and say where it came from in the commit body, e.g. "Ports ffmpeg-kit's cancel hook from arthenica/ffmpeg-kit `fftools_ffmpeg.c` @ <commit>". Don't add `Co-authored-by` for people who didn't write the commit.
+
+## Not covered by the vendor branch
+
+- `linux/src/fftools_*` isn't built by this fork and isn't tracked.
+- Library pins other than FFmpeg (dav1d, libvpx, ...) live only in `scripts/source.sh`. Bump them there.
+
+## Releases
+
+- Android: `./build-android.sh --release` publishes `com.beeper:ffmpeg-kit` to this repository's GitHub Packages registry. Release builds need an NDK that produces 16 KB-aligned libraries (check `libc++_shared.so` too) and a classic PAT with `write:packages`.
+- iOS: see the Apple build scripts (`ios.sh`, `apple.sh`).
