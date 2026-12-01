@@ -18,12 +18,29 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
  */
 
+/*
+ * This file is the modified version of resources/resman.c file living in ffmpeg source code under the fftools folder. We
+ * manually update it each time we depend on a new ffmpeg version. Below you can see the list of changes applied
+ * by us to develop the ffmpeg-kit library.
+ *
+ * beeper/ffmpeg-kit changes
+ *
+ * 12.2026
+ * --------------------------------------------------------
+ * - fftools_ prefix added to fftools headers
+ * - graph.css and graph.html are not embedded, both resources are empty strings, so
+ *   -print_graphs_format mermaid has no styling and mermaidhtml logs a missing template error
+ */
+
 /**
  * @file
  * output writers for filtergraph details
  */
 
 #include "config.h"
+
+#undef CONFIG_RESOURCE_COMPRESSION
+#define CONFIG_RESOURCE_COMPRESSION 0
 
 #include <string.h>
 
@@ -37,11 +54,11 @@
 #include "libavutil/dict.h"
 #include "libavutil/common.h"
 
-extern const unsigned char ff_graph_html_data[];
-extern const unsigned int ff_graph_html_len;
+static const unsigned char ff_graph_html_data[] = "";
+static const unsigned int ff_graph_html_len = 0;
 
-extern const unsigned char ff_graph_css_data[];
-extern const unsigned ff_graph_css_len;
+static const unsigned char ff_graph_css_data[] = "";
+static const unsigned ff_graph_css_len = 0;
 
 static const FFResourceDefinition resource_definitions[] = {
     [FF_RESOURCE_GRAPH_CSS]   = { FF_RESOURCE_GRAPH_CSS,   "graph.css",   &ff_graph_css_data[0],   &ff_graph_css_len   },
