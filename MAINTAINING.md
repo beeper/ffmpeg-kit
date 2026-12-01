@@ -23,6 +23,7 @@ Merging a new vendor commit is then a normal three-way merge. Git applies upstre
 Rules for `vendor/fftools`:
 
 - Only pristine upstream files: no ffmpeg-kit changes, no fixes, no renamed includes.
+- Paths are flattened: `fftools/<name>` becomes `fftools_<name>`, and files in subdirectories become `fftools_<dir>_<name>`, e.g. `fftools/graph/graphprint.c` becomes `fftools_graph_graphprint.c` and `fftools/resources/graph.css` becomes `fftools_resources_graph.css`.
 - One commit per FFmpeg tag. The subject is `Import fftools from FFmpeg <tag>`, and the body names the upstream commit hash.
 - Add new upstream files that `ffmpeg` or `ffprobe` need, and delete files upstream removed, in the same commit.
 - Never rebase or force-push it. `main` depends on its history.
@@ -59,10 +60,12 @@ This is recorded so the setup can be checked or reproduced. You don't need it fo
    git switch vendor/fftools
    for dir in android/ffmpeg-kit-android-lib/src/main/cpp apple/src; do
      for f in "$dir"/fftools_*; do
-       src=/tmp/ffmpeg/fftools/$(basename "$f" | sed 's/^fftools_//')
+       name=$(basename "$f" | sed 's/^fftools_//')
+       src=/tmp/ffmpeg/fftools/$name
+       [ -f "$src" ] || src=/tmp/ffmpeg/fftools/$(echo "$name" | sed 's|_|/|')  # graph_x.c -> graph/x.c
        if [ -f "$src" ]; then cp "$src" "$f"; else git rm -q "$f"; fi
      done
-     # then copy in any new upstream files the build needs, as fftools_<name>
+     # then copy in any new upstream files the build needs, flattened as described above
    done
    git commit -m "Import fftools from FFmpeg <tag>" -m "Upstream: https://git.ffmpeg.org/ffmpeg.git <tag> (<commit>)"
    ```
@@ -71,10 +74,10 @@ This is recorded so the setup can be checked or reproduced. You don't need it fo
 
    ```sh
    git switch -c <your-branch> main
-   git merge vendor/fftools
+   git merge -X no-renames vendor/fftools
    ```
 
-   Conflicts are places where upstream changed code that ffmpeg-kit also changed. Keep upstream's new logic and re-apply our change to it. New upstream files may also need our changes, such as the `fftools_` include names and the hooks into ffmpeg-kit's session state.
+   `-X no-renames` stops git from pairing a removed file with a similar new one. Conflicts are places where upstream changed code that ffmpeg-kit also changed. Keep upstream's new logic and re-apply our change to it. New upstream files may also need our changes, such as the `fftools_` include names (`#include "graph/graphprint.h"` and `#include "fftools/ffmpeg.h"` become `#include "fftools_graph_graphprint.h"` and `#include "fftools_ffmpeg.h"`) and the hooks into ffmpeg-kit's session state. Each modified file lists our changes in its header comment. Resolve the Android copies, then copy them to `apple/src/`, keeping the `FFmpegKitConfig.m` comment line in `fftools_cmdutils.c`.
 
 3. Bump `SOURCE_ID` for `ffmpeg` in `scripts/source.sh` to the same tag.
 
@@ -85,6 +88,14 @@ This is recorded so the setup can be checked or reproduced. You don't need it fo
 6. Build both platforms and compare them against the previous release with the same command set before publishing.
 
 For a point release (e.g. 8.1.3 to 8.1.4), steps 2, 4 and 5 are usually empty or trivial.
+
+## Threading
+
+The fftools copies use FFmpeg's plain globals, as upstream does. ffmpeg and ffprobe share some of them (cmdutils options, the `-report` file, the log callback), so `ffmpegkit.c` runs one FFmpeg or FFprobe execution at a time behind a single process-wide lock. Other sessions wait for the lock; a session cancelled while waiting returns 255 without running. Before each run, `ffmpeg_var_cleanup()`, `ffmpeg_opt_var_cleanup()` and `ffprobe_var_cleanup()` reset every mutable global to its initial value. When a bump adds a global, add it there too. To list candidates, compile the fftools objects and check `nm` for `b`/`d` symbols.
+
+FFmpeg 8 runs each demuxer, decoder, filter graph, encoder and muxer on its own scheduler thread. `fftools_ffmpeg_sched.c` copies the starting thread's `globalSessionId` into those threads, so their logs and statistics reach the right session. Threads created inside the FFmpeg libraries (for example codec frame threads) still log with session id 0, as they did on 6.0.
+
+Running executions in parallel again needs per-execution state instead of globals.
 
 ## Attribution
 
