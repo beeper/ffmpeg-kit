@@ -108,5 +108,5 @@ Git authorship names whoever actually made the commit. When code from ffmpeg-kit
 
 ## Releases
 
-- Android: `./build-android.sh --release` publishes `com.beeper:ffmpeg-kit` to this repository's GitHub Packages registry. Release builds need an NDK that produces 16 KB-aligned libraries (check `libc++_shared.so` too) and a classic PAT with `write:packages`.
+- Android: `./build-android.sh --release` publishes `com.beeper:ffmpeg-kit` to this repository's GitHub Packages registry. Build with NDK `28.1.13356709` (r28b, `sdkmanager "ndk;28.1.13356709"`) and a classic PAT with `write:packages`. `build-android.sh` refuses to release with any other NDK. An app ships only one `libc++_shared.so` from all its dependencies, so keep this NDK in line with the NDK of the app that uses the AAR. The version is pinned in `NDK_VERSION` in `build-android.sh`, `ndkVersion` in `tools/android/build.gradle`, `tools/android/build.lts.gradle` and `android/ffmpeg-kit-android-lib/build.gradle`. Before publishing, check with `llvm-readelf -lW` that every `.so` in the AAR, `libc++_shared.so` included, has 16 KB (`0x4000`) LOAD alignment on arm64-v8a and x86_64.
 - iOS: see the Apple build scripts (`ios.sh`, `apple.sh`).

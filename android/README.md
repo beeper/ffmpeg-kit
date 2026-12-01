@@ -22,7 +22,7 @@ external libraries enabled.
 
 ##### 2.1.1 Android Tools
    - Android SDK Build Tools
-   - Android NDK r22b or later with LLDB and CMake (See [#292](https://github.com/arthenica/ffmpeg-kit/issues/292) if you want to use NDK r23b or later)
+   - Android NDK r28b (`28.1.13356709`). `build-android.sh` warns about other versions and refuses to release with them
 
 ##### 2.1.2 Packages
 
