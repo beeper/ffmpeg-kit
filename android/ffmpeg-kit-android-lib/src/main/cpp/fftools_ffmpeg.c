@@ -36,6 +36,7 @@
  * - print_report() statics moved to file scope so they can be reset
  * - forward_report() call in print_report() kept, also when -nostats is used
  * - cancel by session id checked in the transcode() loop, the return code and ffmpeg_cleanup()
+ * - android_binder_threadpool_init_if_required() call dropped, app processes already run a binder thread pool
  * - fprintf(stderr) calls replaced with av_log(AV_LOG_STDERR)
  * - setvbuf call dropped
  *
@@ -161,9 +162,6 @@
 #include "libavdevice/avdevice.h"
 
 #include "fftools_cmdutils.h"
-#if CONFIG_MEDIACODEC
-#include "compat/android/binder.h"
-#endif
 #include "fftools_ffmpeg.h"
 #include "fftools_ffmpeg_sched.h"
 #include "fftools_ffmpeg_utils.h"
@@ -1195,10 +1193,6 @@ int ffmpeg_execute(int argc, char **argv)
         ret = 1;
         goto finish;
     }
-
-#if CONFIG_MEDIACODEC
-    android_binder_threadpool_init_if_required();
-#endif
 
     current_time = ti = get_benchmark_time_stamps();
     ret = transcode(sch);
