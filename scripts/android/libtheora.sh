@@ -7,6 +7,14 @@ else
   ASM_OPTIONS="--disable-asm"
 fi
 
+# libtheora 1.2's 32-bit ARM assembly uses the GNU as short form of STRD,
+# which clang's integrated assembler rejects; 1.1.1 had no ARM assembly
+case ${ARCH} in
+arm-v7a | arm-v7a-neon)
+  ASM_OPTIONS="--disable-asm"
+  ;;
+esac
+
 # ALWAYS CLEAN THE PREVIOUS BUILD
 make distclean 2>/dev/null 1>/dev/null
 
