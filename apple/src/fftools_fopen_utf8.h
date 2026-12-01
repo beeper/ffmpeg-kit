@@ -21,6 +21,12 @@
  * manually update it each time we depend on a new ffmpeg version. Below you can see the list of changes applied
  * by us to develop the ffmpeg-kit library.
  *
+ * beeper/ffmpeg-kit changes
+ *
+ * 12.2026
+ * --------------------------------------------------------
+ * - FFmpeg 8.1 changes migrated
+ *
  * ffmpeg-kit changes by Taner Sener
  */
 
@@ -35,6 +41,7 @@
  * CRT, and FILE* handles can't be shared across them.) */
 
 #ifdef _WIN32
+#include "libavutil/mem.h"
 #include "libavutil/wchar_filename.h"
 
 static inline FILE *fopen_utf8(const char *path_utf8, const char *mode)
