@@ -111,9 +111,7 @@ while [ ${#enabled_library_list[@]} -gt $completed ]; do
       fi
       ;;
     libwebp)
-      if [[ $OK_giflib -eq 1 ]] && [[ $OK_jpeg -eq 1 ]] && [[ $OK_libpng -eq 1 ]] && [[ $OK_tiff -eq 1 ]]; then
-        run=1
-      fi
+      run=1
       ;;
     libxml2)
       if [[ $OK_libiconv -eq 1 ]]; then
