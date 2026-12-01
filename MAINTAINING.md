@@ -27,6 +27,29 @@ Rules for `vendor/fftools`:
 - Add new upstream files that `ffmpeg` or `ffprobe` need, and delete files upstream removed, in the same commit.
 - Never rebase or force-push it. `main` depends on its history.
 
+## How this setup was created
+
+This is recorded so the setup can be checked or reproduced. You don't need it for regular bumps.
+
+1. **The base version.** ffmpeg-kit's fftools copies were last re-based on FFmpeg n6.0 (arthenica/ffmpeg-kit 50b13ca "upgrade ffmpeg to v6.0"). The Android and Apple copies are identical apart from one comment line in `fftools_cmdutils.c`.
+2. **The vendor branch.** `vendor/fftools` was created as an orphan branch with one commit: FFmpeg n6.0's `fftools/` files, copied unmodified to `fftools_<name>` under both `android/ffmpeg-kit-android-lib/src/main/cpp/` and `apple/src/`. Only the 21 files ffmpeg-kit has copies of were included.
+
+   ```sh
+   git switch --orphan vendor/fftools
+   for dir in android/ffmpeg-kit-android-lib/src/main/cpp apple/src; do
+     for f in <the 21 fftools_* names>; do cp /tmp/ffmpeg-n6.0/fftools/${f#fftools_} "$dir/$f"; done
+   done
+   git commit -m "Import fftools from FFmpeg n6.0"
+   ```
+
+3. **Recording it as the base.** On `main`, the branch was merged without taking any content:
+
+   ```sh
+   git merge -s ours --allow-unrelated-histories vendor/fftools
+   ```
+
+   This merge commit changes no files. It only tells git that our copies descend from the n6.0 vendor commit, so later vendor merges have the right merge base.
+
 ## Bumping FFmpeg
 
 1. Import the new fftools on the vendor branch. `<tag>` is the FFmpeg tag, e.g. `n8.1.3`:
