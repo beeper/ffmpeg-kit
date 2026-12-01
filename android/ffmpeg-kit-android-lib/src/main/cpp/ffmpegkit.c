@@ -27,6 +27,7 @@
 #include "libavutil/bprint.h"
 #include "libavutil/file.h"
 #include "fftools_ffmpeg.h"
+#include "fftools_opt_common.h"
 #include "ffmpegkit.h"
 #include "ffprobekit.h"
 
@@ -111,6 +112,11 @@ __thread long globalSessionId = 0;
 /** Holds the default log level */
 int configuredLogLevel = AV_LOG_INFO;
 
+/** fftools keep their state in globals, so FFmpeg and FFprobe executions run one at a time */
+static pthread_mutex_t executionMutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t executionCondition = PTHREAD_COND_INITIALIZER;
+static int executionRunning = 0;
+
 /** Prototypes of native functions defined by Config class. */
 JNINativeMethod configMethods[] = {
     {"enableNativeRedirection", "()V", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitConfig_enableNativeRedirection},
@@ -131,6 +137,8 @@ JNINativeMethod configMethods[] = {
 
 /** Forward declaration for function defined in fftools_ffmpeg.c */
 int ffmpeg_execute(int argc, char **argv);
+
+void ffmpegkit_log_callback_function(void *ptr, int level, const char* format, va_list vargs);
 
 static const char *avutil_log_get_level_str(int level) {
     switch (level) {
@@ -424,6 +432,50 @@ int cancelRequested(long id) {
     } else {
         return 0;
     }
+}
+
+/**
+ * Waits until no other execution runs and marks the given session as running.
+ *
+ * @param id session id
+ * @return 1 if the session may run, 0 if it was cancelled while waiting
+ */
+int executionLock(long id) {
+    pthread_mutex_lock(&executionMutex);
+    while (executionRunning && !cancelRequested(id)) {
+        pthread_cond_wait(&executionCondition, &executionMutex);
+    }
+    if (cancelRequested(id)) {
+        pthread_mutex_unlock(&executionMutex);
+        return 0;
+    }
+    executionRunning = 1;
+    pthread_mutex_unlock(&executionMutex);
+
+    av_log_set_level(configuredLogLevel);
+    return 1;
+}
+
+/**
+ * Restores the process-wide state an execution may have changed and lets the next execution run.
+ */
+void executionUnlock() {
+    uninit_report();
+    av_log_set_callback(redirectionEnabled ? ffmpegkit_log_callback_function : av_log_default_callback);
+
+    pthread_mutex_lock(&executionMutex);
+    executionRunning = 0;
+    pthread_cond_broadcast(&executionCondition);
+    pthread_mutex_unlock(&executionMutex);
+}
+
+/**
+ * Wakes up executions waiting in executionLock() so they can check for a cancel request.
+ */
+static void executionWakeUp() {
+    pthread_mutex_lock(&executionMutex);
+    pthread_cond_broadcast(&executionCondition);
+    pthread_mutex_unlock(&executionMutex);
 }
 
 /**
@@ -785,9 +837,6 @@ JNIEXPORT jint JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_nativeFFmpeg
     int argumentCount = 1;
     char **argv = NULL;
 
-    // SETS DEFAULT LOG LEVEL BEFORE STARTING A NEW RUN
-    av_log_set_level(configuredLogLevel);
-
     if (stringArray) {
         int programArgumentCount = (*env)->GetArrayLength(env, stringArray);
         argumentCount = programArgumentCount + 1;
@@ -820,7 +869,11 @@ JNIEXPORT jint JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_nativeFFmpeg
     resetMessagesInTransmit(globalSessionId);
 
     // RUN
-    int returnCode = ffmpeg_execute(argumentCount, argv);
+    int returnCode = 255;
+    if (executionLock((long) id)) {
+        returnCode = ffmpeg_execute(argumentCount, argv);
+        executionUnlock();
+    }
 
     // ALWAYS REMOVE THE ID FROM THE MAP
     removeSession((long) id);
@@ -848,6 +901,7 @@ JNIEXPORT jint JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_nativeFFmpeg
  */
 JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_nativeFFmpegCancel(JNIEnv *env, jclass object, jlong id) {
     cancel_operation(id);
+    executionWakeUp();
 }
 
 /**

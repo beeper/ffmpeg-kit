@@ -36,6 +36,8 @@ extern __thread long globalSessionId;
 extern void addSession(long sessionId);
 extern void removeSession(long sessionId);
 extern void resetMessagesInTransmit(long sessionId);
+extern int executionLock(long sessionId);
+extern void executionUnlock();
 
 /**
  * Synchronously executes FFprobe natively with arguments provided.
@@ -50,9 +52,6 @@ JNIEXPORT jint JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_nativeFFprob
     jstring *tempArray = NULL;
     int argumentCount = 1;
     char **argv = NULL;
-
-    // SETS DEFAULT LOG LEVEL BEFORE STARTING A NEW RUN
-    av_log_set_level(configuredLogLevel);
 
     if (stringArray) {
         int programArgumentCount = (*env)->GetArrayLength(env, stringArray);
@@ -86,7 +85,11 @@ JNIEXPORT jint JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_nativeFFprob
     resetMessagesInTransmit(globalSessionId);
 
     // RUN
-    int returnCode = ffprobe_execute(argumentCount, argv);
+    int returnCode = 255;
+    if (executionLock((long) id)) {
+        returnCode = ffprobe_execute(argumentCount, argv);
+        executionUnlock();
+    }
 
     // ALWAYS REMOVE THE ID FROM THE MAP
     removeSession((long) id);
