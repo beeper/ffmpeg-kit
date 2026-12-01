@@ -414,6 +414,63 @@ fi
 
 ###################################################################
 
+CUSTOM_FLAGS="--disable-everything "
+CUSTOM_DECODERS=(
+  h264 hevc vp8 vp9 libvpx_vp8 libvpx_vp9 libdav1d av1 mpeg4 h263 h263p flv mpeg1video mpeg2video
+  wrapped_avframe
+  msmpeg4v3 wmv1 wmv2 wmv3 vc1 theora mjpeg prores rawvideo
+  png apng gif webp bmp
+  aac aac_latm alac mp3float mp3 mp2float mp2 opus libopus vorbis flac speex amrnb amrwb
+  ac3 eac3 wmav1 wmav2 gsm gsm_ms adpcm_ms adpcm_ima_wav adpcm_ima_qt
+  pcm_alaw pcm_mulaw pcm_s8 pcm_u8 pcm_s16le pcm_s16be pcm_s24le pcm_s24be pcm_s32le pcm_s32be
+  pcm_f32le pcm_f32be pcm_f64le pcm_f64be
+  subrip ass ssa webvtt movtext text
+)
+CUSTOM_ENCODERS=(
+  aac libopus libmp3lame
+  h264_mediacodec libopenh264 libvpx_vp9 libtheora
+  libwebp_anim libwebp png apng gif mjpeg rawvideo
+  movtext
+)
+CUSTOM_DEMUXERS=(
+  mov matroska ogg mp3 aac ac3 eac3 wav w64 flac amr caf aiff avi flv mpegts mpegps asf
+  h264 hevc av1 ivf m4v mpegvideo
+  gif apng image2 image2pipe image_png_pipe image_jpeg_pipe image_webp_pipe image_gif_pipe image_bmp_pipe
+)
+CUSTOM_MUXERS=(mov mp4 ipod adts caf mp3 ogg webm gif webp image2 image2pipe apng rawvideo)
+CUSTOM_FILTERS=(
+  null anull format aformat scale aresample
+  trim atrim fps transpose hflip vflip rotate apad pan
+  crop pad split palettegen paletteuse select drawbox overlay color showwavespic
+)
+CUSTOM_PARSERS=(
+  aac aac_latm ac3 amr av1 flac gif gsm h263 h264 hevc mjpeg mpeg4video mpegaudio mpegvideo opus
+  png vc1 vorbis vp8 vp9 webp
+)
+CUSTOM_BSFS=(
+  aac_adtstoasc extract_extradata h264_mp4toannexb hevc_mp4toannexb vp9_superframe vp9_superframe_split
+  av1_frame_split av1_frame_merge h264_metadata null
+)
+CUSTOM_PROTOCOLS=(file pipe saf)
+CUSTOM_INDEVS=(lavfi)
+
+add_custom_flags() {
+  local KIND=$1
+  shift
+  for COMPONENT in "$@"; do
+    CUSTOM_FLAGS+="--enable-${KIND}=${COMPONENT} "
+  done
+}
+add_custom_flags decoder "${CUSTOM_DECODERS[@]}"
+add_custom_flags encoder "${CUSTOM_ENCODERS[@]}"
+add_custom_flags demuxer "${CUSTOM_DEMUXERS[@]}"
+add_custom_flags muxer "${CUSTOM_MUXERS[@]}"
+add_custom_flags filter "${CUSTOM_FILTERS[@]}"
+add_custom_flags parser "${CUSTOM_PARSERS[@]}"
+add_custom_flags bsf "${CUSTOM_BSFS[@]}"
+add_custom_flags protocol "${CUSTOM_PROTOCOLS[@]}"
+add_custom_flags indev "${CUSTOM_INDEVS[@]}"
+
 ./configure \
   --cross-prefix="${HOST}-" \
   --sysroot="${ANDROID_SYSROOT}" \
@@ -440,8 +497,7 @@ fi
   ${BUILD_LIBRARY_OPTIONS} \
   --enable-pthreads \
   --enable-v4l2-m2m \
-  --disable-outdev=fbdev \
-  --disable-indev=fbdev \
+  ${CUSTOM_FLAGS} \
   ${SIZE_OPTIONS} \
   --disable-xmm-clobber-test \
   ${DEBUG_OPTIONS} \
