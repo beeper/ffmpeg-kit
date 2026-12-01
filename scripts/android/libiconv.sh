@@ -10,7 +10,7 @@ if [[ ! -d "${BASEDIR}"/src/"${LIB_NAME}"/gnulib ]]; then
 
   # INIT SUBMODULES
   ./gitsub.sh pull || return 1
-  ./gitsub.sh checkout gnulib 485d983b7795548fb32b12fbe8370d40789e88c4 || return 1
+  ./gitsub.sh checkout gnulib 47c971766949d2fa1faeb7a4e2287e5e6a213b95 || return 1
 fi
 
 # ALWAYS CLEAN THE PREVIOUS BUILD
