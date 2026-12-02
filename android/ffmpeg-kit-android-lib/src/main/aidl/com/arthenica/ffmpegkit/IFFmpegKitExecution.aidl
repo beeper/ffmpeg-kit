@@ -33,4 +33,9 @@ interface IFFmpegKitExecution {
      * Opens the given SAF id once, as returned by {@link FFmpegKitConfig#getSafParameter}.
      */
     ParcelFileDescriptor safOpen(int safId);
+
+    /**
+     * Whether the caller cancelled the execution, so that a cancel the worker missed still counts.
+     */
+    boolean isCancelled();
 }

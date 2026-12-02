@@ -98,6 +98,13 @@ JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeFFmpeg
 
 /*
  * Class:     com_arthenica_ffmpegkit_FFmpegKitWorker
+ * Method:    nativeAddSession
+ * Signature: (J)V
+ */
+JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeAddSession(JNIEnv *, jclass, jlong);
+
+/*
+ * Class:     com_arthenica_ffmpegkit_FFmpegKitWorker
  * Method:    getNativeBuildDate
  * Signature: ()Ljava/lang/String;
  */

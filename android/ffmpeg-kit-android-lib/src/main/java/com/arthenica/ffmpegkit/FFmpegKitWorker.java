@@ -96,6 +96,11 @@ public abstract class FFmpegKitWorker extends Service {
             }
 
             try {
+                // The caller's cancel may have arrived before startExecution() registered the
+                // execution. Cancels from now on reach the native session.
+                if (isCancelled(execution)) {
+                    nativeFFmpegCancel(sessionId);
+                }
                 if (redirectionEnabled) {
                     enableNativeRedirection();
                 } else {
@@ -213,6 +218,15 @@ public abstract class FFmpegKitWorker extends Service {
             }
             runningExecution = execution;
             runningSessionId = sessionId;
+            nativeAddSession(sessionId);
+            return true;
+        }
+    }
+
+    private static boolean isCancelled(final IFFmpegKitExecution execution) {
+        try {
+            return execution.isCancelled();
+        } catch (final RemoteException e) {
             return true;
         }
     }
@@ -347,6 +361,8 @@ public abstract class FFmpegKitWorker extends Service {
     private static native int nativeFFprobeExecute(long sessionId, String[] arguments);
 
     private static native void nativeFFmpegCancel(long sessionId);
+
+    private static native void nativeAddSession(long sessionId);
 
     /**
      * Returns the number of native messages of this session that the callback thread has not

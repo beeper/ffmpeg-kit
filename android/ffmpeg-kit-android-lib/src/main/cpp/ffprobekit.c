@@ -33,7 +33,6 @@ int ffprobe_execute(int argc, char **argv);
 
 extern int configuredLogLevel;
 extern __thread long globalSessionId;
-extern void addSession(long sessionId);
 extern void removeSession(long sessionId);
 extern void resetMessagesInTransmit(long sessionId);
 extern int executionLock(long sessionId);
@@ -78,10 +77,7 @@ JNIEXPORT jint JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeFFprob
         }
     }
 
-    // REGISTER THE ID BEFORE STARTING THE SESSION
     globalSessionId = (long) id;
-    addSession((long) id);
-
     resetMessagesInTransmit(globalSessionId);
 
     // RUN

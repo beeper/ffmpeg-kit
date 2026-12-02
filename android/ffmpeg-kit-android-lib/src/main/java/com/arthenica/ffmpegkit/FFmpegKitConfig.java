@@ -681,7 +681,7 @@ public class FFmpegKitConfig {
         ffmpegSession.startRunning();
 
         try {
-            final int returnCode = FFmpegKitWorkers.execute(false, ffmpegSession.getSessionId(), ffmpegSession.getArguments());
+            final int returnCode = FFmpegKitWorkers.execute(false, ffmpegSession);
             ffmpegSession.complete(new ReturnCode(returnCode));
         } catch (final Exception e) {
             ffmpegSession.fail(e);
@@ -698,7 +698,7 @@ public class FFmpegKitConfig {
         ffprobeSession.startRunning();
 
         try {
-            final int returnCode = FFmpegKitWorkers.execute(true, ffprobeSession.getSessionId(), ffprobeSession.getArguments());
+            final int returnCode = FFmpegKitWorkers.execute(true, ffprobeSession);
             ffprobeSession.complete(new ReturnCode(returnCode));
         } catch (final Exception e) {
             ffprobeSession.fail(e);
@@ -716,7 +716,7 @@ public class FFmpegKitConfig {
         mediaInformationSession.startRunning();
 
         try {
-            final int returnCodeValue = FFmpegKitWorkers.execute(true, mediaInformationSession.getSessionId(), mediaInformationSession.getArguments());
+            final int returnCodeValue = FFmpegKitWorkers.execute(true, mediaInformationSession);
             final ReturnCode returnCode = new ReturnCode(returnCodeValue);
             mediaInformationSession.complete(returnCode);
             if (returnCode.isValueSuccess()) {

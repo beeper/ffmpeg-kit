@@ -114,13 +114,14 @@ final class FFmpegKitWorkers {
      * urls through it.
      */
     private static final class Execution extends IFFmpegKitExecution.Stub {
+        final AbstractSession session;
         final long sessionId;
         Worker worker;
         IFFmpegKitWorker dispatchedTo;
-        boolean cancelled;
 
-        Execution(final long sessionId) {
-            this.sessionId = sessionId;
+        Execution(final AbstractSession session) {
+            this.session = session;
+            this.sessionId = session.getSessionId();
         }
 
         @Override
@@ -136,6 +137,11 @@ final class FFmpegKitWorkers {
         @Override
         public ParcelFileDescriptor safOpen(final int safId) {
             return FFmpegKitConfig.safOpen(safId);
+        }
+
+        @Override
+        public boolean isCancelled() {
+            return session.cancelRequested;
         }
     }
 
@@ -164,15 +170,15 @@ final class FFmpegKitWorkers {
      * before it started
      * @throws DeadObjectException if the worker process died
      */
-    static int execute(final boolean ffprobe, final long sessionId, final String[] arguments) throws RemoteException {
-        final Execution execution = new Execution(sessionId);
+    static int execute(final boolean ffprobe, final AbstractSession session) throws RemoteException {
+        final Execution execution = new Execution(session);
         try {
             final IFFmpegKitWorker binder = dispatch(execution);
             if (binder == null) {
                 return ReturnCode.CANCEL;
             }
             try {
-                return binder.execute(ffprobe, sessionId, arguments, execution,
+                return binder.execute(ffprobe, session.getSessionId(), session.getArguments(), execution,
                         FFmpegKitConfig.isRedirectionEnabled(), FFmpegKitConfig.getLogLevel().getValue(),
                         FFmpegKitConfig.getEnvironment(), FFmpegKitConfig.getIgnoredSignals());
             } catch (final DeadObjectException e) {
@@ -205,17 +211,17 @@ final class FFmpegKitWorkers {
             executions.add(execution);
 
             Worker worker;
-            while ((worker = findWorker(true)) == null && !execution.cancelled) {
+            while ((worker = findWorker(true)) == null && !execution.session.cancelRequested) {
                 waitForChange();
             }
-            if (execution.cancelled) {
+            if (execution.session.cancelRequested) {
                 return null;
             }
 
             worker.execution = execution;
             execution.worker = worker;
             final IFFmpegKitWorker binder = connect(worker, execution);
-            if (execution.cancelled) {
+            if (execution.session.cancelRequested) {
                 return null;
             }
             execution.dispatchedTo = binder;
@@ -249,26 +255,31 @@ final class FFmpegKitWorkers {
     }
 
     /**
-     * Cancels an execution of this process, or all running executions if <code>sessionId</code>
-     * is 0. Executions waiting for a worker are cancelled only by their own id.
+     * Cancels a session of this process, also before its execution started, or all running
+     * executions if <code>sessionId</code> is 0.
      */
     static void cancel(final long sessionId) {
         synchronized (lock) {
+            if (sessionId != 0) {
+                final Session session = FFmpegKitConfig.getSession(sessionId);
+                if (session instanceof AbstractSession) {
+                    ((AbstractSession) session).cancelRequested = true;
+                }
+            }
             for (final Execution execution : executions) {
-                if (sessionId != 0 && execution.sessionId != sessionId) {
+                if (sessionId == 0 ? execution.dispatchedTo == null : execution.sessionId != sessionId) {
                     continue;
                 }
+                execution.session.cancelRequested = true;
                 if (execution.dispatchedTo != null) {
                     try {
                         execution.dispatchedTo.cancel(execution);
                     } catch (final RemoteException ignored) {
                         // The worker died, which fails the execution anyway
                     }
-                } else if (sessionId != 0) {
-                    execution.cancelled = true;
-                    lock.notifyAll();
                 }
             }
+            lock.notifyAll();
         }
     }
 
@@ -330,7 +341,7 @@ final class FFmpegKitWorkers {
             }
         }
 
-        while (worker.bound && worker.binder == null && (execution == null || !execution.cancelled)) {
+        while (worker.bound && worker.binder == null && (execution == null || !execution.session.cancelRequested)) {
             waitForChange();
         }
         if (!worker.bound) {

@@ -111,6 +111,12 @@ public abstract class AbstractSession implements Session {
     protected final LogRedirectionStrategy logRedirectionStrategy;
 
     /**
+     * Whether {@link FFmpegKit#cancel(long)} was called for this session, possibly before its
+     * execution started.
+     */
+    volatile boolean cancelRequested;
+
+    /**
      * Creates a new abstract session.
      *
      * @param arguments              command arguments

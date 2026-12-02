@@ -126,6 +126,7 @@ JNINativeMethod workerMethods[] = {
     {"getNativeVersion", "()Ljava/lang/String;", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_getNativeVersion},
     {"nativeFFmpegExecute", "(J[Ljava/lang/String;)I", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeFFmpegExecute},
     {"nativeFFmpegCancel", "(J)V", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeFFmpegCancel},
+    {"nativeAddSession", "(J)V", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeAddSession},
     {"nativeFFprobeExecute", "(J[Ljava/lang/String;)I", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeFFprobeExecute},
     {"getNativeBuildDate", "()Ljava/lang/String;", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_getNativeBuildDate},
     {"setNativeEnvironmentVariable", "(Ljava/lang/String;Ljava/lang/String;)I", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_setNativeEnvironmentVariable},
@@ -675,7 +676,7 @@ jint JNI_OnLoad(JavaVM *vm, void *reserved) {
         return JNI_FALSE;
     }
 
-    if ((*env)->RegisterNatives(env, localWorkerClass, workerMethods, 12) < 0) {
+    if ((*env)->RegisterNatives(env, localWorkerClass, workerMethods, 13) < 0) {
         LOGE("OnLoad failed to RegisterNatives for class %s.\n", workerClassName);
         return JNI_FALSE;
     }
@@ -850,10 +851,7 @@ JNIEXPORT jint JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeFFmpeg
         }
     }
 
-    // REGISTER THE ID BEFORE STARTING THE SESSION
     globalSessionId = (long) id;
-    addSession((long) id);
-
     resetMessagesInTransmit(globalSessionId);
 
     // RUN
@@ -890,6 +888,18 @@ JNIEXPORT jint JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeFFmpeg
 JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeFFmpegCancel(JNIEnv *env, jclass object, jlong id) {
     cancel_operation(id);
     executionWakeUp();
+}
+
+/**
+ * Registers a session before its execution starts, which clears an earlier cancel request for
+ * the same id. A cancel request made afterwards stops the execution.
+ *
+ * @param env pointer to native method interface
+ * @param object reference to the class on which this method is invoked
+ * @param id session id
+ */
+JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeAddSession(JNIEnv *env, jclass object, jlong id) {
+    addSession((long) id);
 }
 
 /**
