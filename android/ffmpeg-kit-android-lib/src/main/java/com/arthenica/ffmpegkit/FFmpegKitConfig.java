@@ -1385,8 +1385,8 @@ public class FFmpegKitConfig {
 
     /**
      * <p>Returns the number of logs and statistics of this session that are on their way to its
-     * callbacks. This is always 0: a worker hands each log and statistics entry to the session
-     * before it continues, and before the execution completes.
+     * callbacks, which is always 0. Workers deliver each log and statistics entry before they
+     * continue, and all of them before the execution completes.
      *
      * @param sessionId id of the session
      * @return 0

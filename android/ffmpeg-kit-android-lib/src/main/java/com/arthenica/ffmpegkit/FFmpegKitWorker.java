@@ -39,7 +39,7 @@ import java.util.Map;
 /**
  * <p>Runs FFmpeg and FFprobe executions in a process of its own, so that executions run in
  * parallel and a native crash only takes down the worker. The library manifest declares one
- * subclass per worker process; {@link FFmpegKitWorkers} binds them.
+ * subclass per worker process, and {@link FFmpegKitWorkers} binds them.
  *
  * <p>The native library is only loaded in worker processes.
  */

@@ -20,7 +20,8 @@
 package com.arthenica.ffmpegkit;
 
 /**
- * One execution in the calling process. A worker reports to it and identifies the execution by it.
+ * An execution in the calling process. The worker reports to it, and its binder identifies the
+ * execution in cancel().
  */
 interface IFFmpegKitExecution {
 

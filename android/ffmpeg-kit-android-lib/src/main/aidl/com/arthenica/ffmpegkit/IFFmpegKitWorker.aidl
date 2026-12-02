@@ -21,9 +21,6 @@ package com.arthenica.ffmpegkit;
 
 import com.arthenica.ffmpegkit.IFFmpegKitExecution;
 
-/**
- * Runs FFmpeg and FFprobe in a worker process, see {@link FFmpegKitWorker}.
- */
 interface IFFmpegKitWorker {
 
     /**
