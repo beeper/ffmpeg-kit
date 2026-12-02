@@ -1384,15 +1384,15 @@ public class FFmpegKitConfig {
     }
 
     /**
-     * <p>Returns whether logs or statistics of this session may still be on their way to its
-     * callbacks: 1 while it runs, 0 afterwards. A worker passes on all logs and statistics of an
-     * execution before the execution completes.
+     * <p>Returns the number of logs and statistics of this session that are on their way to its
+     * callbacks. This is always 0: a worker hands each log and statistics entry to the session
+     * before it continues, and before the execution completes.
      *
      * @param sessionId id of the session
-     * @return 1 if the session runs, 0 otherwise
+     * @return 0
      */
     public static int messagesInTransmit(final long sessionId) {
-        return FFmpegKitWorkers.isExecuting(sessionId) ? 1 : 0;
+        return 0;
     }
 
 }

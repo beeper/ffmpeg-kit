@@ -283,17 +283,6 @@ final class FFmpegKitWorkers {
         }
     }
 
-    static boolean isExecuting(final long sessionId) {
-        synchronized (lock) {
-            for (final Execution execution : executions) {
-                if (execution.sessionId == sessionId) {
-                    return true;
-                }
-            }
-            return false;
-        }
-    }
-
     /**
      * Picks a worker, preferring one that is already connected.
      *
