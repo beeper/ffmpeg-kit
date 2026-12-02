@@ -23,10 +23,10 @@
 #include <jni.h>
 
 /*
- * Class:     com_arthenica_ffmpegkit_FFmpegKitConfig
+ * Class:     com_arthenica_ffmpegkit_FFmpegKitWorker
  * Method:    nativeFFprobeExecute
  * Signature: (J[Ljava/lang/String;)I
  */
-JNIEXPORT jint JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_nativeFFprobeExecute(JNIEnv *, jclass, jlong, jobjectArray);
+JNIEXPORT jint JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeFFprobeExecute(JNIEnv *, jclass, jlong, jobjectArray);
 
 #endif /* FFPROBE_KIT_H */

@@ -24,17 +24,6 @@ package com.arthenica.ffmpegkit;
  */
 public class AbiDetect {
 
-    static {
-        armV7aNeonLoaded = false;
-
-        NativeLoader.loadFFmpegKitAbiDetect();
-
-        /* ALL LIBRARIES LOADED AT STARTUP */
-        FFmpegKit.class.getName();
-        FFmpegKitConfig.class.getName();
-        FFprobeKit.class.getName();
-    }
-
     static final String ARM_V7A = "arm-v7a";
 
     static final String ARM_V7A_NEON = "arm-v7a-neon";
@@ -57,6 +46,10 @@ public class AbiDetect {
      * @return ABI name loaded
      */
     public static String getAbi() {
+        return FFmpegKitWorkers.call(IFFmpegKitWorker::getAbi);
+    }
+
+    static String getLoadedAbi() {
         if (armV7aNeonLoaded) {
             return ARM_V7A_NEON;
         } else {
@@ -70,7 +63,7 @@ public class AbiDetect {
      * @return ABI name of the cpu running
      */
     public static String getCpuAbi() {
-        return getNativeCpuAbi();
+        return FFmpegKitWorkers.call(IFFmpegKitWorker::getCpuAbi);
     }
 
     /**

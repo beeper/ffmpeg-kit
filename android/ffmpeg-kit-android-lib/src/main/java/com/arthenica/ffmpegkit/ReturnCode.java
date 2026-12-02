@@ -25,6 +25,12 @@ public class ReturnCode {
 
     public static int CANCEL = 255;
 
+    /**
+     * Returned for failed sessions whose worker process died, for example because of a native
+     * crash. {@link Session#getFailStackTrace()} names the process.
+     */
+    public static int WORKER_DIED = -1;
+
     private final int value;
 
     public ReturnCode(final int value) {

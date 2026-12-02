@@ -265,13 +265,7 @@ public class FFmpegKit {
      * <p>This method does not wait for termination to complete and returns immediately.
      */
     public static void cancel() {
-
-        /*
-         * ZERO (0) IS A SPECIAL SESSION ID
-         * WHEN IT IS PASSED TO THIS METHOD, A SIGINT IS GENERATED WHICH CANCELS ALL ONGOING
-         * SESSIONS
-         */
-        FFmpegKitConfig.nativeFFmpegCancel(0);
+        FFmpegKitWorkers.cancel(0);
     }
 
     /**
@@ -282,7 +276,7 @@ public class FFmpegKit {
      * @param sessionId id of the session that will be cancelled
      */
     public static void cancel(final long sessionId) {
-        FFmpegKitConfig.nativeFFmpegCancel(sessionId);
+        FFmpegKitWorkers.cancel(sessionId);
     }
 
     /**

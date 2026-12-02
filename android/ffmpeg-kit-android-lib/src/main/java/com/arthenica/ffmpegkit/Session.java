@@ -154,11 +154,12 @@ public interface Session {
 
     /**
      * Returns the return code for this session. Note that return code is only set for sessions
-     * that end with COMPLETED state. If a session is not started, still running or failed then
-     * this method returns null.
+     * that end with COMPLETED state, and for FAILED sessions whose worker process died. If a
+     * session is not started, still running or failed otherwise then this method returns null.
      *
-     * @return the return code for this session if the session is COMPLETED, null if session is
-     * not started, still running or failed
+     * @return the return code for this session if the session is COMPLETED,
+     * {@link ReturnCode#WORKER_DIED} if its worker process died, null if session is not started,
+     * still running or failed otherwise
      */
     ReturnCode getReturnCode();
 

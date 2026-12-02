@@ -24,6 +24,10 @@ android {
         }
     }
 
+    buildFeatures {
+        aidl true
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_11
         targetCompatibility JavaVersion.VERSION_11
@@ -37,9 +41,6 @@ android {
 
     testOptions {
         unitTests.returnDefaultValues = true
-        unitTests.all {
-            systemProperty 'enable.ffmpeg.kit.test.mode', 'true'
-        }
     }
 
 

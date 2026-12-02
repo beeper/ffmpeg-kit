@@ -81,7 +81,22 @@ All libraries created by `android.sh` can be found under the `prebuilt` director
     }
     ```
 
-2. Execute synchronous `FFmpeg` commands.
+2. Initialize `FFmpegKit` once in every process of your app that uses it, for example in
+   `Application.onCreate()`. Executions run in worker processes that the library declares in its manifest,
+   one execution per worker at a time. By default a process uses one worker per two available processors,
+   at least 1 and at most 8.
+
+    ```java
+    FFmpegKitConfig.init(context);
+    ```
+
+   To choose the number of workers yourself, from 1 to 8, pass it instead.
+
+    ```java
+    FFmpegKitConfig.init(context, 4);
+    ```
+
+3. Execute synchronous `FFmpeg` commands.
 
     ```java
     import com.arthenica.ffmpegkit.FFmpegKit;
@@ -103,7 +118,7 @@ All libraries created by `android.sh` can be found under the `prebuilt` director
     }
     ```
 
-3. Each `execute` call (sync or async) creates a new session. Access every detail about your execution from the 
+4. Each `execute` call (sync or async) creates a new session. Access every detail about your execution from the 
    session created.
 
     ```java
@@ -141,7 +156,7 @@ All libraries created by `android.sh` can be found under the `prebuilt` director
     List<Statistics> statistics = session.getStatistics();
     ```
 
-4. Execute asynchronous `FFmpeg` commands by providing session specific `execute`/`log`/`session` callbacks.
+5. Execute asynchronous `FFmpeg` commands by providing session specific `execute`/`log`/`session` callbacks.
 
     ```java
     FFmpegKit.executeAsync("-i file1.mp4 -c:v mpeg4 file2.mp4", new FFmpegSessionCompleteCallback() {
@@ -174,7 +189,7 @@ All libraries created by `android.sh` can be found under the `prebuilt` director
     });
     ```
 
-5. Execute `FFprobe` commands.
+6. Execute `FFprobe` commands.
 
     - Synchronous
 
@@ -200,14 +215,14 @@ All libraries created by `android.sh` can be found under the `prebuilt` director
     });
     ```
 
-6. Get media information for a file.
+7. Get media information for a file.
 
     ```java
     MediaInformationSession mediaInformation = FFprobeKit.getMediaInformation("<file path or uri>");
     mediaInformation.getMediaInformation();
     ```
 
-7. Stop ongoing `FFmpeg` operations.
+8. Stop ongoing `FFmpeg` operations.
 
     - Stop all executions
         ```java
@@ -218,7 +233,7 @@ All libraries created by `android.sh` can be found under the `prebuilt` director
         FFmpegKit.cancel(sessionId);
         ```
 
-8. Convert Storage Access Framework (SAF) Uris into paths that can be read or written by `FFmpegKit`.
+9. Convert Storage Access Framework (SAF) Uris into paths that can be read or written by `FFmpegKit`.
    - Reading a file:
   
         ```java
@@ -243,7 +258,7 @@ All libraries created by `android.sh` can be found under the `prebuilt` director
        FFmpegKit.execute("-i file1.mp4 -c:v mpeg4 " + path);
        ```
 
-9. Get previous `FFmpeg` and `FFprobe` sessions from session history.
+10. Get previous `FFmpeg` and `FFprobe` sessions from session history.
 
     ```java
     List<Session> sessions = FFmpegKitConfig.getSessions();
@@ -259,7 +274,7 @@ All libraries created by `android.sh` can be found under the `prebuilt` director
     }
     ```
 
-10. Enable global callbacks.
+11. Enable global callbacks.
 
     - Session type specific Complete Callbacks, called when an async session has been completed
 
@@ -313,13 +328,13 @@ All libraries created by `android.sh` can be found under the `prebuilt` director
         });
         ```
 
-11. Ignore the handling of a signal. Required by `Mono` and frameworks that use `Mono`, e.g. `Unity` and `Xamarin`.
+12. Ignore the handling of a signal. Required by `Mono` and frameworks that use `Mono`, e.g. `Unity` and `Xamarin`.
 
     ```java
     FFmpegKitConfig.ignoreSignal(Signal.SIGXCPU);
     ```
 
-12. Register system fonts and custom font directories.
+13. Register system fonts and custom font directories.
 
     ```java
     FFmpegKitConfig.setFontDirectoryList(context, Arrays.asList("/system/fonts", "<folder with fonts>"), Collections.EMPTY_MAP);
