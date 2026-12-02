@@ -82,7 +82,7 @@ public abstract class FFmpegKitWorker extends Service {
     /* Guarded by FFmpegKitWorker.class */
     private static final List<IBinder> waitingExecutions = new ArrayList<>();
     private static volatile IFFmpegKitExecution runningExecution;
-    private static long runningSessionId;
+    private static volatile long runningSessionId;
 
     private static final Map<Integer, ParcelFileDescriptor> safDescriptors = new HashMap<>();
 
@@ -216,8 +216,10 @@ public abstract class FFmpegKitWorker extends Service {
             if (!waitingExecutions.remove(token)) {
                 return false;
             }
-            runningExecution = execution;
+            // Set before runningExecution, so that runningExecution() never pairs the new
+            // execution with the previous id
             runningSessionId = sessionId;
+            runningExecution = execution;
             nativeAddSession(sessionId);
             return true;
         }
@@ -261,7 +263,7 @@ public abstract class FFmpegKitWorker extends Service {
      * Called by the native library for each log line of the running execution.
      */
     private static void log(final long sessionId, final int levelValue, final byte[] logMessage) {
-        final IFFmpegKitExecution execution = runningExecution;
+        final IFFmpegKitExecution execution = runningExecution(sessionId);
         if (execution != null) {
             try {
                 execution.log(levelValue, logMessage);
@@ -277,7 +279,7 @@ public abstract class FFmpegKitWorker extends Service {
     private static void statistics(final long sessionId, final int videoFrameNumber,
                                    final float videoFps, final float videoQuality, final long size,
                                    final double time, final double bitrate, final double speed) {
-        final IFFmpegKitExecution execution = runningExecution;
+        final IFFmpegKitExecution execution = runningExecution(sessionId);
         if (execution != null) {
             try {
                 execution.statistics(videoFrameNumber, videoFps, videoQuality, size, time, bitrate, speed);
@@ -285,6 +287,16 @@ public abstract class FFmpegKitWorker extends Service {
                 cancelAbandonedExecution(execution);
             }
         }
+    }
+
+    /**
+     * Returns the execution that messages of the given session belong to. Messages that the
+     * callback thread passes on after their execution finished are dropped, since they would
+     * otherwise reach the next execution.
+     */
+    private static IFFmpegKitExecution runningExecution(final long sessionId) {
+        final IFFmpegKitExecution execution = runningExecution;
+        return sessionId == 0 || sessionId == runningSessionId ? execution : null;
     }
 
     /**
