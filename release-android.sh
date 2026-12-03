@@ -21,6 +21,10 @@ if [ -n "$(git status --porcelain)" ]; then
   echo "The working tree has uncommitted changes." >&2
   exit 1
 fi
+if ! git symbolic-ref -q HEAD > /dev/null; then
+  echo "HEAD is detached; check out the branch to release from." >&2
+  exit 1
+fi
 if git rev-parse -q --verify "refs/tags/${TAG}" > /dev/null; then
   echo "Tag ${TAG} already exists." >&2
   exit 1
@@ -40,4 +44,4 @@ fi
 git tag -a "${TAG}" -m "Android ${VERSION}"
 
 echo "Tagged ${TAG}. Publish it with:"
-echo "  git push origin HEAD ${TAG}"
+echo "  git push --atomic origin HEAD ${TAG}"
