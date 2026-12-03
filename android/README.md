@@ -84,7 +84,8 @@ All libraries created by `android.sh` can be found under the `prebuilt` director
 2. Initialize `FFmpegKit` once in every process of your app that uses it, for example in
    `Application.onCreate()`. Executions run in worker processes that the library declares in its manifest,
    one execution per worker at a time. By default a process uses one worker per two available processors,
-   at least 1 and at most 8.
+   at least 1 and at most 8. Further executions, sync and async, wait in one queue in the order they were
+   started.
 
     ```java
     FFmpegKitConfig.init(context);
@@ -224,7 +225,7 @@ All libraries created by `android.sh` can be found under the `prebuilt` director
 
 8. Stop ongoing `FFmpeg` operations.
 
-    - Stop all executions
+    - Stop all executions, including those waiting for a worker
         ```java
         FFmpegKit.cancel();
         ```

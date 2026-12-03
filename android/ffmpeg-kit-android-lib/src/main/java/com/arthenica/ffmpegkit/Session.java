@@ -21,7 +21,6 @@ package com.arthenica.ffmpegkit;
 
 import java.util.Date;
 import java.util.List;
-import java.util.concurrent.Future;
 
 /**
  * <p>Common interface for all <code>FFmpegKit</code> sessions.
@@ -199,13 +198,6 @@ public interface Session {
      * @param log log entry
      */
     void addLog(final Log log);
-
-    /**
-     * Returns the future created for this session, if it is executed asynchronously.
-     *
-     * @return future that runs this session asynchronously
-     */
-    Future<?> getFuture();
 
     /**
      * Returns whether it is an <code>FFmpeg</code> session or not.

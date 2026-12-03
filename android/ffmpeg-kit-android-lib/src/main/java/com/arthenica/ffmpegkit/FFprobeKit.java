@@ -20,7 +20,6 @@
 package com.arthenica.ffmpegkit;
 
 import java.util.List;
-import java.util.concurrent.ExecutorService;
 
 /**
  * <p>Main class to run <code>FFprobe</code> commands. Supports executing commands both
@@ -119,52 +118,6 @@ public class FFprobeKit {
     }
 
     /**
-     * <p>Starts an asynchronous FFprobe execution with arguments provided.
-     *
-     * <p>Note that this method returns immediately and does not wait the execution to complete.
-     * You must use an {@link FFprobeSessionCompleteCallback} if you want to be notified about the
-     * result.
-     *
-     * @param arguments        FFprobe command options/arguments as string array
-     * @param completeCallback callback that will be called when the execution has completed
-     * @param executorService  executor service that will be used to run this asynchronous operation
-     * @return FFprobe session created for this execution
-     */
-    public static FFprobeSession executeWithArgumentsAsync(final String[] arguments,
-                                                           final FFprobeSessionCompleteCallback completeCallback,
-                                                           final ExecutorService executorService) {
-        final FFprobeSession session = FFprobeSession.create(arguments, completeCallback);
-
-        FFmpegKitConfig.asyncFFprobeExecute(session, executorService);
-
-        return session;
-    }
-
-    /**
-     * <p>Starts an asynchronous FFprobe execution with arguments provided.
-     *
-     * <p>Note that this method returns immediately and does not wait the execution to complete.
-     * You must use an {@link FFprobeSessionCompleteCallback} if you want to be notified about the
-     * result.
-     *
-     * @param arguments        FFprobe command options/arguments as string array
-     * @param completeCallback callback that will be notified when execution has completed
-     * @param logCallback      callback that will receive logs
-     * @param executorService  executor service that will be used to run this asynchronous operation
-     * @return FFprobe session created for this execution
-     */
-    public static FFprobeSession executeWithArgumentsAsync(final String[] arguments,
-                                                           final FFprobeSessionCompleteCallback completeCallback,
-                                                           final LogCallback logCallback,
-                                                           final ExecutorService executorService) {
-        final FFprobeSession session = FFprobeSession.create(arguments, completeCallback, logCallback);
-
-        FFmpegKitConfig.asyncFFprobeExecute(session, executorService);
-
-        return session;
-    }
-
-    /**
      * <p>Synchronously executes FFprobe command provided. Space character is used to split command
      * into arguments. You can use single or double quote characters to specify arguments inside
      * your command.
@@ -212,56 +165,6 @@ public class FFprobeKit {
                                               final FFprobeSessionCompleteCallback completeCallback,
                                               final LogCallback logCallback) {
         return executeWithArgumentsAsync(FFmpegKitConfig.parseArguments(command), completeCallback, logCallback);
-    }
-
-    /**
-     * <p>Starts an asynchronous FFprobe execution for the given command. Space character is used
-     * to split the command into arguments. You can use single or double quote characters to
-     * specify arguments inside your command.
-     *
-     * <p>Note that this method returns immediately and does not wait the execution to complete.
-     * You must use an {@link FFprobeSessionCompleteCallback} if you want to be notified about the
-     * result.
-     *
-     * @param command          FFprobe command
-     * @param completeCallback callback that will be called when the execution has completed
-     * @param executorService  executor service that will be used to run this asynchronous operation
-     * @return FFprobe session created for this execution
-     */
-    public static FFprobeSession executeAsync(final String command,
-                                              final FFprobeSessionCompleteCallback completeCallback,
-                                              final ExecutorService executorService) {
-        final FFprobeSession session = FFprobeSession.create(FFmpegKitConfig.parseArguments(command), completeCallback);
-
-        FFmpegKitConfig.asyncFFprobeExecute(session, executorService);
-
-        return session;
-    }
-
-    /**
-     * <p>Starts an asynchronous FFprobe execution for the given command. Space character is used
-     * to split the command into arguments. You can use single or double quote characters to
-     * specify arguments inside your command.
-     *
-     * <p>Note that this method returns immediately and does not wait the execution to complete.
-     * You must use an {@link FFprobeSessionCompleteCallback} if you want to be notified about the
-     * result.
-     *
-     * @param command          FFprobe command
-     * @param completeCallback callback that will be called when the execution has completed
-     * @param logCallback      callback that will receive logs
-     * @param executorService  executor service that will be used to run this asynchronous operation
-     * @return FFprobe session created for this execution
-     */
-    public static FFprobeSession executeAsync(final String command,
-                                              final FFprobeSessionCompleteCallback completeCallback,
-                                              final LogCallback logCallback,
-                                              final ExecutorService executorService) {
-        final FFprobeSession session = FFprobeSession.create(FFmpegKitConfig.parseArguments(command), completeCallback, logCallback);
-
-        FFmpegKitConfig.asyncFFprobeExecute(session, executorService);
-
-        return session;
     }
 
     /**
@@ -336,56 +239,6 @@ public class FFprobeKit {
         final MediaInformationSession session = MediaInformationSession.create(defaultGetMediaInformationCommandArguments(path), completeCallback, logCallback);
 
         FFmpegKitConfig.asyncGetMediaInformationExecute(session, waitTimeout);
-
-        return session;
-    }
-
-    /**
-     * <p>Starts an asynchronous FFprobe execution to extract the media information for the
-     * specified file.
-     *
-     * <p>Note that this method returns immediately and does not wait the execution to complete.
-     * You must use a {@link MediaInformationSessionCompleteCallback} if you want to be notified
-     * about the result.
-     *
-     * @param path             path or uri of a media file
-     * @param completeCallback callback that will be called when the execution has completed
-     * @param executorService  executor service that will be used to run this asynchronous operation
-     * @return media information session created for this execution
-     */
-    public static MediaInformationSession getMediaInformationAsync(final String path,
-                                                                   final MediaInformationSessionCompleteCallback completeCallback,
-                                                                   final ExecutorService executorService) {
-        final MediaInformationSession session = MediaInformationSession.create(defaultGetMediaInformationCommandArguments(path), completeCallback);
-
-        FFmpegKitConfig.asyncGetMediaInformationExecute(session, executorService, AbstractSession.DEFAULT_TIMEOUT_FOR_ASYNCHRONOUS_MESSAGES_IN_TRANSMIT);
-
-        return session;
-    }
-
-    /**
-     * <p>Starts an asynchronous FFprobe execution to extract the media information for the
-     * specified file.
-     *
-     * <p>Note that this method returns immediately and does not wait the execution to complete.
-     * You must use a {@link MediaInformationSessionCompleteCallback} if you want to be notified
-     * about the result.
-     *
-     * @param path             path or uri of a media file
-     * @param completeCallback callback that will be notified when execution has completed
-     * @param logCallback      callback that will receive logs
-     * @param executorService  executor service that will be used to run this asynchronous operation
-     * @param waitTimeout      max time to wait until media information is transmitted
-     * @return media information session created for this execution
-     */
-    public static MediaInformationSession getMediaInformationAsync(final String path,
-                                                                   final MediaInformationSessionCompleteCallback completeCallback,
-                                                                   final LogCallback logCallback,
-                                                                   final ExecutorService executorService,
-                                                                   final int waitTimeout) {
-        final MediaInformationSession session = MediaInformationSession.create(defaultGetMediaInformationCommandArguments(path), completeCallback, logCallback);
-
-        FFmpegKitConfig.asyncGetMediaInformationExecute(session, executorService, waitTimeout);
 
         return session;
     }
