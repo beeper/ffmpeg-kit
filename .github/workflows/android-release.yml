@@ -41,8 +41,8 @@ jobs:
 
       - name: read the version
         run: |
-          version=$(sed -n 's/^ *version = "\(.*\)"$/\1/p' android/ffmpeg-kit-android-lib/build.gradle)
-          [ -n "$version" ] || { echo "::error::No publication version in android/ffmpeg-kit-android-lib/build.gradle"; exit 1; }
+          version=$(sed -n 's/^ *version = "\(.*\)"$/\1/p' tools/android/build.gradle)
+          [ -n "$version" ] || { echo "::error::No publication version in tools/android/build.gradle"; exit 1; }
           echo "VERSION=$version" >> "$GITHUB_ENV"
           if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "android-$version" ]; then
             echo "::error::Tag $GITHUB_REF_NAME does not match the publication version $version (expected android-$version)"

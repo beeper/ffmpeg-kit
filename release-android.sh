@@ -13,7 +13,9 @@ usage() {
 VERSION=$1
 [[ ${VERSION} =~ ^[0-9]+(\.[0-9]+)*-[0-9]+$ ]] || usage
 TAG="android-${VERSION}"
-GRADLE_FILE=android/ffmpeg-kit-android-lib/build.gradle
+# android.sh replaces the library's build.gradle with this one before building.
+GRADLE_FILE=tools/android/build.gradle
+LIB_GRADLE_FILE=android/ffmpeg-kit-android-lib/build.gradle
 
 cd "$(dirname "$0")"
 
@@ -36,10 +38,12 @@ if [ "$(printf '%s\n' "${CURRENT}" | wc -l)" -ne 1 ] || [ -z "${CURRENT}" ]; the
   exit 1
 fi
 
-if [ "${CURRENT}" != "${VERSION}" ]; then
-  sed -i.bak "s/^\( *version = \)\"${CURRENT}\"$/\1\"${VERSION}\"/" "${GRADLE_FILE}"
-  rm "${GRADLE_FILE}.bak"
-  git commit -q -m "Android: publish as ${VERSION}" -- "${GRADLE_FILE}"
+for file in "${GRADLE_FILE}" "${LIB_GRADLE_FILE}"; do
+  sed -i.bak "s/^\( *version = \)\"[^\"]*\"$/\1\"${VERSION}\"/" "${file}"
+  rm "${file}.bak"
+done
+if [ -n "$(git status --porcelain)" ]; then
+  git commit -q -m "Android: publish as ${VERSION}" -- "${GRADLE_FILE}" "${LIB_GRADLE_FILE}"
 fi
 git tag -a "${TAG}" -m "Android ${VERSION}"
 
