@@ -38,6 +38,7 @@
 struct CallbackData {
   int type;                 // 1 (log callback) or 2 (statistics callback)
   long sessionId;           // session identifier
+  long executionEpoch;      // epoch of the execution that was running when it was added
 
   int logLevel;             // log level
   AVBPrint logData;         // log data
@@ -109,6 +110,9 @@ volatile int handleSIGPIPE = 1;
 /** Holds the id of the current session */
 __thread long globalSessionId = 0;
 
+/** Incremented for each execution, so that messages left over from earlier executions can be told apart */
+static atomic_long executionEpoch = 0;
+
 /** Holds the default log level */
 int configuredLogLevel = AV_LOG_INFO;
 
@@ -126,7 +130,7 @@ JNINativeMethod workerMethods[] = {
     {"getNativeVersion", "()Ljava/lang/String;", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_getNativeVersion},
     {"nativeFFmpegExecute", "(J[Ljava/lang/String;)I", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeFFmpegExecute},
     {"nativeFFmpegCancel", "(J)V", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeFFmpegCancel},
-    {"nativeAddSession", "(J)V", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeAddSession},
+    {"nativeAddSession", "(J)J", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeAddSession},
     {"nativeFFprobeExecute", "(J[Ljava/lang/String;)I", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeFFprobeExecute},
     {"getNativeBuildDate", "()Ljava/lang/String;", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_getNativeBuildDate},
     {"setNativeEnvironmentVariable", "(Ljava/lang/String;Ljava/lang/String;)I", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_setNativeEnvironmentVariable},
@@ -286,6 +290,7 @@ void logCallbackDataAdd(int level, AVBPrint *data) {
     struct CallbackData *newData = (struct CallbackData*)av_malloc(sizeof(struct CallbackData));
     newData->type = LogType;
     newData->sessionId = globalSessionId;
+    newData->executionEpoch = atomic_load(&executionEpoch);
     newData->logLevel = level;
     av_bprint_init(&newData->logData, 0, AV_BPRINT_SIZE_UNLIMITED);
     av_bprintf(&newData->logData, "%s", data->str);
@@ -325,6 +330,7 @@ void statisticsCallbackDataAdd(int frameNumber, float fps, float quality, int64_
     struct CallbackData *newData = (struct CallbackData*)av_malloc(sizeof(struct CallbackData));
     newData->type = StatisticsType;
     newData->sessionId = globalSessionId;
+    newData->executionEpoch = atomic_load(&executionEpoch);
     newData->statisticsFrameNumber = frameNumber;
     newData->statisticsFps = fps;
     newData->statisticsQuality = quality;
@@ -578,7 +584,7 @@ void *callbackThreadFunction() {
 
                 jbyteArray byteArray = (jbyteArray) (*env)->NewByteArray(env, size);
                 (*env)->SetByteArrayRegion(env, byteArray, 0, size, callbackData->logData.str);
-                (*env)->CallStaticVoidMethod(env, workerClass, logMethod, (jlong) callbackData->sessionId, callbackData->logLevel, byteArray);
+                (*env)->CallStaticVoidMethod(env, workerClass, logMethod, (jlong) callbackData->executionEpoch, callbackData->logLevel, byteArray);
                 (*env)->DeleteLocalRef(env, byteArray);
 
                 // CLEAN LOG DATA
@@ -589,7 +595,7 @@ void *callbackThreadFunction() {
                 // STATISTICS CALLBACK
 
                 (*env)->CallStaticVoidMethod(env, workerClass, statisticsMethod,
-                    (jlong) callbackData->sessionId, callbackData->statisticsFrameNumber,
+                    (jlong) callbackData->executionEpoch, callbackData->statisticsFrameNumber,
                     callbackData->statisticsFps, callbackData->statisticsQuality,
                     callbackData->statisticsSize, callbackData->statisticsTime,
                     callbackData->statisticsBitrate, callbackData->statisticsSpeed);
@@ -897,9 +903,11 @@ JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeFFmpeg
  * @param env pointer to native method interface
  * @param object reference to the class on which this method is invoked
  * @param id session id
+ * @return epoch of the new execution, which its log and statistics messages carry
  */
-JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeAddSession(JNIEnv *env, jclass object, jlong id) {
+JNIEXPORT jlong JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeAddSession(JNIEnv *env, jclass object, jlong id) {
     addSession((long) id);
+    return (jlong) (atomic_fetch_add(&executionEpoch, 1) + 1);
 }
 
 /**

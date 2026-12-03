@@ -79,10 +79,25 @@ public abstract class FFmpegKitWorker extends Service {
     /* Accessed on the main thread only */
     private static boolean serviceCreated;
 
+    /**
+     * The execution that runs in this worker, together with its session id and the native epoch
+     * that its log and statistics messages carry.
+     */
+    private static final class RunningExecution {
+        final IFFmpegKitExecution execution;
+        final long sessionId;
+        final long epoch;
+
+        RunningExecution(final IFFmpegKitExecution execution, final long sessionId, final long epoch) {
+            this.execution = execution;
+            this.sessionId = sessionId;
+            this.epoch = epoch;
+        }
+    }
+
     /* Guarded by FFmpegKitWorker.class */
     private static final List<IBinder> waitingExecutions = new ArrayList<>();
-    private static volatile IFFmpegKitExecution runningExecution;
-    private static volatile long runningSessionId;
+    private static volatile RunningExecution running;
 
     private static final Map<Integer, ParcelFileDescriptor> safDescriptors = new HashMap<>();
 
@@ -127,8 +142,8 @@ public abstract class FFmpegKitWorker extends Service {
         @Override
         public void cancel(final IFFmpegKitExecution execution) {
             synchronized (FFmpegKitWorker.class) {
-                if (runningExecution != null && runningExecution.asBinder() == execution.asBinder()) {
-                    nativeFFmpegCancel(runningSessionId);
+                if (running != null && running.execution.asBinder() == execution.asBinder()) {
+                    nativeFFmpegCancel(running.sessionId);
                 } else if (waitingExecutions.remove(execution.asBinder())) {
                     FFmpegKitWorker.class.notifyAll();
                 }
@@ -207,7 +222,7 @@ public abstract class FFmpegKitWorker extends Service {
         final IBinder token = execution.asBinder();
         synchronized (FFmpegKitWorker.class) {
             waitingExecutions.add(token);
-            while (runningExecution != null && waitingExecutions.contains(token)) {
+            while (running != null && waitingExecutions.contains(token)) {
                 try {
                     FFmpegKitWorker.class.wait();
                 } catch (final InterruptedException ignored) {
@@ -216,11 +231,7 @@ public abstract class FFmpegKitWorker extends Service {
             if (!waitingExecutions.remove(token)) {
                 return false;
             }
-            // Set before runningExecution, so that runningExecution() never pairs the new
-            // execution with the previous id
-            runningSessionId = sessionId;
-            runningExecution = execution;
-            nativeAddSession(sessionId);
+            running = new RunningExecution(execution, sessionId, nativeAddSession(sessionId));
             return true;
         }
     }
@@ -235,7 +246,7 @@ public abstract class FFmpegKitWorker extends Service {
 
     private static void finishExecution() {
         synchronized (FFmpegKitWorker.class) {
-            runningExecution = null;
+            running = null;
             FFmpegKitWorker.class.notifyAll();
         }
     }
@@ -260,10 +271,12 @@ public abstract class FFmpegKitWorker extends Service {
     }
 
     /**
-     * Called by the native library for each log line of the running execution.
+     * Called by the native library for each log line.
+     *
+     * @param epoch native epoch of the execution that was running when the line was logged
      */
-    private static void log(final long sessionId, final int levelValue, final byte[] logMessage) {
-        final IFFmpegKitExecution execution = runningExecution(sessionId);
+    private static void log(final long epoch, final int levelValue, final byte[] logMessage) {
+        final IFFmpegKitExecution execution = runningExecution(epoch);
         if (execution != null) {
             try {
                 execution.log(levelValue, logMessage);
@@ -274,12 +287,14 @@ public abstract class FFmpegKitWorker extends Service {
     }
 
     /**
-     * Called by the native library for each statistics entry of the running execution.
+     * Called by the native library for each statistics entry.
+     *
+     * @param epoch native epoch of the execution that was running when the entry was created
      */
-    private static void statistics(final long sessionId, final int videoFrameNumber,
+    private static void statistics(final long epoch, final int videoFrameNumber,
                                    final float videoFps, final float videoQuality, final long size,
                                    final double time, final double bitrate, final double speed) {
-        final IFFmpegKitExecution execution = runningExecution(sessionId);
+        final IFFmpegKitExecution execution = runningExecution(epoch);
         if (execution != null) {
             try {
                 execution.statistics(videoFrameNumber, videoFps, videoQuality, size, time, bitrate, speed);
@@ -290,13 +305,14 @@ public abstract class FFmpegKitWorker extends Service {
     }
 
     /**
-     * Returns the execution that messages of the given session belong to. Messages that the
-     * callback thread passes on after their execution finished are dropped, since they would
-     * otherwise reach the next execution.
+     * Returns the execution that messages of the given epoch belong to, or null for messages that
+     * the callback thread passes on after their execution finished. These are dropped, since they
+     * would otherwise reach the next execution, possibly of another calling process. The epoch
+     * also covers messages of FFmpeg's own threads, which log with session id 0.
      */
-    private static IFFmpegKitExecution runningExecution(final long sessionId) {
-        final IFFmpegKitExecution execution = runningExecution;
-        return sessionId == 0 || sessionId == runningSessionId ? execution : null;
+    private static IFFmpegKitExecution runningExecution(final long epoch) {
+        final RunningExecution current = running;
+        return current != null && current.epoch == epoch ? current.execution : null;
     }
 
     /**
@@ -304,8 +320,8 @@ public abstract class FFmpegKitWorker extends Service {
      */
     private static void cancelAbandonedExecution(final IFFmpegKitExecution execution) {
         synchronized (FFmpegKitWorker.class) {
-            if (runningExecution == execution) {
-                nativeFFmpegCancel(runningSessionId);
+            if (running != null && running.execution == execution) {
+                nativeFFmpegCancel(running.sessionId);
             }
         }
     }
@@ -317,8 +333,13 @@ public abstract class FFmpegKitWorker extends Service {
      * @return file descriptor created for this SAF id or 0 if an error occurs
      */
     private static int safOpen(final int safId) {
+        final RunningExecution current = running;
+        if (current == null) {
+            android.util.Log.e(FFmpegKitConfig.TAG, String.format("No execution to open SAF id %d for.", safId));
+            return 0;
+        }
         try {
-            final ParcelFileDescriptor parcelFileDescriptor = runningExecution.safOpen(safId);
+            final ParcelFileDescriptor parcelFileDescriptor = current.execution.safOpen(safId);
             if (parcelFileDescriptor != null) {
                 final int fd = parcelFileDescriptor.getFd();
                 synchronized (safDescriptors) {
@@ -374,7 +395,12 @@ public abstract class FFmpegKitWorker extends Service {
 
     private static native void nativeFFmpegCancel(long sessionId);
 
-    private static native void nativeAddSession(long sessionId);
+    /**
+     * Registers the native session of a new execution.
+     *
+     * @return the epoch of the execution
+     */
+    private static native long nativeAddSession(long sessionId);
 
     /**
      * Returns the number of native messages of this session that the callback thread has not
