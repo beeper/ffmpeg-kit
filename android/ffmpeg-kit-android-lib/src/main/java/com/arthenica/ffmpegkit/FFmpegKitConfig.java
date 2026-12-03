@@ -154,13 +154,7 @@ public class FFmpegKitConfig {
         asyncExecutorService = Executors.newFixedThreadPool(asyncConcurrencyLimit);
 
         sessionHistorySize = 10;
-        sessionHistoryMap = new LinkedHashMap<Long, Session>() {
-
-            @Override
-            protected boolean removeEldestEntry(Map.Entry<Long, Session> eldest) {
-                return (this.size() > sessionHistorySize);
-            }
-        };
+        sessionHistoryMap = new LinkedHashMap<>();
         sessionHistoryList = new LinkedList<>();
         sessionHistoryLock = new Object();
 
