@@ -112,6 +112,22 @@ jobs:
           path: ${{ env.AAR }}
           if-no-files-found: error
 
+      # The release goes first and tolerates an existing one, so a failed publish can be fixed by re-running the job.
+      - name: create the github release
+        if: ${{ github.ref_type == 'tag' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp "$AAR" "ffmpeg-kit-$VERSION.aar"
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "ffmpeg-kit-$VERSION.aar" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "ffmpeg-kit-$VERSION.aar" \
+              --title "Android $VERSION" \
+              --notes "Published as \`com.beeper:ffmpeg-kit:$VERSION\` to this repository's GitHub Packages registry." \
+              --verify-tag
+          fi
+
       - name: publish to github packages
         if: ${{ github.ref_type == 'tag' }}
         working-directory: android
@@ -119,14 +135,3 @@ jobs:
           GITHUB_USERNAME: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: ./gradlew publishReleasePublicationToGitHubPackagesRepository
-
-      - name: create the github release
-        if: ${{ github.ref_type == 'tag' }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          cp "$AAR" "ffmpeg-kit-$VERSION.aar"
-          gh release create "$GITHUB_REF_NAME" "ffmpeg-kit-$VERSION.aar" \
-            --title "Android $VERSION" \
-            --notes "Published as \`com.beeper:ffmpeg-kit:$VERSION\` to this repository's GitHub Packages registry." \
-            --verify-tag
