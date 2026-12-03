@@ -38,6 +38,7 @@ import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
@@ -153,13 +154,7 @@ public class FFmpegKitConfig {
         asyncExecutorService = Executors.newFixedThreadPool(asyncConcurrencyLimit);
 
         sessionHistorySize = 10;
-        sessionHistoryMap = new LinkedHashMap<Long, Session>() {
-
-            @Override
-            protected boolean removeEldestEntry(Map.Entry<Long, Session> eldest) {
-                return (this.size() > sessionHistorySize);
-            }
-        };
+        sessionHistoryMap = new LinkedHashMap<>();
         sessionHistoryList = new LinkedList<>();
         sessionHistoryLock = new Object();
 
@@ -1091,23 +1086,32 @@ public class FFmpegKitConfig {
              */
             throw new IllegalArgumentException("Session history size must not exceed the hard limit!");
         } else if (sessionHistorySize > 0) {
-            FFmpegKitConfig.sessionHistorySize = sessionHistorySize;
-            deleteExpiredSessions();
+            synchronized (sessionHistoryLock) {
+                FFmpegKitConfig.sessionHistorySize = sessionHistorySize;
+                deleteExpiredSessions();
+            }
         }
     }
 
     /**
-     * Deletes expired sessions.
+     * Deletes the oldest sessions until the history fits <code>sessionHistorySize</code>.
+     *
+     * <p>Running sessions and sessions with undelivered logs or statistics are kept, since
+     * callbacks find their session through the history and would drop messages for an evicted
+     * one. The history can therefore exceed <code>sessionHistorySize</code> by the number of
+     * sessions running at the same time.
      */
     private static void deleteExpiredSessions() {
-        while (sessionHistoryList.size() > sessionHistorySize) {
-            try {
-                Session expiredSession = sessionHistoryList.remove(0);
-                if (expiredSession != null) {
-                    sessionHistoryMap.remove(expiredSession.getSessionId());
-                }
-            } catch (final IndexOutOfBoundsException ignored) {
+        int excess = sessionHistoryList.size() - sessionHistorySize;
+        final Iterator<Session> iterator = sessionHistoryList.iterator();
+        while (excess > 0 && iterator.hasNext()) {
+            final Session session = iterator.next();
+            if (session.getState() == SessionState.RUNNING || session.thereAreAsynchronousMessagesInTransmit()) {
+                continue;
             }
+            iterator.remove();
+            sessionHistoryMap.remove(session.getSessionId());
+            excess--;
         }
     }
 

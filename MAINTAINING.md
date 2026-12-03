@@ -93,6 +93,8 @@ For a point release (e.g. 8.1.3 to 8.1.4), steps 2, 4 and 5 are usually empty or
 
 The fftools copies use FFmpeg's plain globals, as upstream does. ffmpeg and ffprobe share some of them (cmdutils options, the `-report` file, the log callback), so `ffmpegkit.c` runs one FFmpeg or FFprobe execution at a time behind a single process-wide lock. Other sessions wait for the lock; a session cancelled while waiting returns 255 without running. Before each run, `ffmpeg_var_cleanup()`, `ffmpeg_opt_var_cleanup()` and `ffprobe_var_cleanup()` reset every mutable global to its initial value. When a bump adds a global, add it there too. To list candidates, compile the fftools objects and check `nm` for `b`/`d` symbols.
 
+Because sessions wait for the lock, many can be pending at once. Log and statistics callbacks find their session through the session history, so `deleteExpiredSessions()` never evicts a running session or one with messages still in transit, and `startRunning()` re-adds a session that was evicted while it waited. The history can exceed `sessionHistorySize` by the number of sessions running at the same time.
+
 FFmpeg 8 runs each demuxer, decoder, filter graph, encoder and muxer on its own scheduler thread. `fftools_ffmpeg_sched.c` copies the starting thread's `globalSessionId` into those threads, so their logs and statistics reach the right session. Threads created inside the FFmpeg libraries (for example codec frame threads) still log with session id 0, as they did on 6.0.
 
 Running executions in parallel again needs per-execution state instead of globals.

@@ -329,6 +329,9 @@ public abstract class AbstractSession implements Session {
     void startRunning() {
         this.state = SessionState.RUNNING;
         this.startTime = new Date();
+
+        // A session waiting to run may have been evicted from the history; callbacks need it there.
+        FFmpegKitConfig.addSession(this);
     }
 
     /**
