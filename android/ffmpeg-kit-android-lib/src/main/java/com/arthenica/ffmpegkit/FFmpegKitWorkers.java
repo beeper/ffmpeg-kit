@@ -196,22 +196,36 @@ final class FFmpegKitWorkers {
      */
     static void execute(final AbstractSession session, final Completion completion) {
         final Execution execution = new Execution(session, completion);
+        final IllegalStateException rejection;
         synchronized (lock) {
-            checkCanWait();
-            enqueue(execution);
-            while (!execution.completed) {
-                waitForChange();
+            rejection = rejection(true);
+            if (rejection == null) {
+                enqueue(execution);
+                while (!execution.completed) {
+                    waitForChange();
+                }
             }
+        }
+        if (rejection != null) {
+            execution.complete(0, rejection);
         }
     }
 
     /**
-     * Queues an execution. <code>completion</code> receives its result on a dispatcher thread.
+     * Queues an execution. <code>completion</code> receives its result on a dispatcher thread, or
+     * on the calling thread if the execution can't be queued.
      */
     static void executeAsync(final AbstractSession session, final Completion completion) {
+        final Execution execution = new Execution(session, completion);
+        final IllegalStateException rejection;
         synchronized (lock) {
-            checkInitialized();
-            enqueue(new Execution(session, completion));
+            rejection = rejection(false);
+            if (rejection == null) {
+                enqueue(execution);
+            }
+        }
+        if (rejection != null) {
+            execution.complete(0, rejection);
         }
     }
 
@@ -305,7 +319,10 @@ final class FFmpegKitWorkers {
     static <T> T call(final WorkerCall<T> call) {
         final Worker worker;
         synchronized (lock) {
-            checkCanWait();
+            final IllegalStateException rejection = rejection(true);
+            if (rejection != null) {
+                throw rejection;
+            }
             worker = findWorker(false);
         }
 
@@ -465,17 +482,18 @@ final class FFmpegKitWorkers {
         }
     }
 
-    private static void checkInitialized() {
+    /**
+     * Returns why the calling thread can't queue an execution, or wait for one if
+     * <code>wait</code> is true. Returns null if it can.
+     */
+    private static IllegalStateException rejection(final boolean wait) {
         if (context == null) {
-            throw new IllegalStateException("FFmpegKitConfig.init() was not called in this process.");
+            return new IllegalStateException("FFmpegKitConfig.init() was not called in this process.");
         }
-    }
-
-    private static void checkCanWait() {
-        checkInitialized();
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && Looper.getMainLooper().isCurrentThread()) {
+        if (wait && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && Looper.getMainLooper().isCurrentThread()) {
             // Before API level 29, service connections are reported to the main thread, which would wait for them
-            throw new IllegalStateException("FFmpegKit can't wait for a worker on the main thread before API level 29.");
+            return new IllegalStateException("FFmpegKit can't wait for a worker on the main thread before API level 29.");
         }
+        return null;
     }
 }
