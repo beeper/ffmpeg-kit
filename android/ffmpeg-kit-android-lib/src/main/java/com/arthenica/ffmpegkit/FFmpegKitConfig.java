@@ -112,7 +112,10 @@ public class FFmpegKitConfig {
     private static final List<Session> sessionHistoryList;
     private static final Object sessionHistoryLock;
 
-    /* Runs complete callbacks of async sessions, so that slow callbacks don't hold up executions */
+    /*
+     * Runs each complete callback of an async session on its own thread, so that a callback can
+     * run another execution or wait for another callback without holding up anything else
+     */
     private static final ExecutorService callbackExecutor;
 
     /* Global callbacks */
@@ -135,8 +138,9 @@ public class FFmpegKitConfig {
         environment = new HashMap<>();
         ignoredSignals = new HashSet<>();
 
-        callbackExecutor = Executors.newSingleThreadExecutor(runnable -> {
-            final Thread thread = new Thread(runnable, "ffmpeg-kit-callbacks");
+        final AtomicInteger callbackThreadCount = new AtomicInteger();
+        callbackExecutor = Executors.newCachedThreadPool(runnable -> {
+            final Thread thread = new Thread(runnable, "ffmpeg-kit-callback-" + callbackThreadCount.incrementAndGet());
             thread.setDaemon(true);
             return thread;
         });

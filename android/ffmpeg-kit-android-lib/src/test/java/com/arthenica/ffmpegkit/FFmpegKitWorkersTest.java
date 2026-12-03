@@ -43,8 +43,34 @@ public class FFmpegKitWorkersTest {
         });
 
         Assert.assertTrue(completed.await(5, TimeUnit.SECONDS));
-        Assert.assertEquals("ffmpeg-kit-callbacks", callbackThread.get());
+        Assert.assertTrue(callbackThread.get(), callbackThread.get().startsWith("ffmpeg-kit-callback-"));
         assertRejected(session);
+    }
+
+    @Test
+    public void completeCallbacksCanWaitForEachOther() throws InterruptedException {
+        final CountDownLatch first = new CountDownLatch(1);
+        final CountDownLatch second = new CountDownLatch(1);
+        final CountDownLatch both = new CountDownLatch(2);
+        FFmpegKit.executeWithArgumentsAsync(TEST_ARGUMENTS, s -> {
+            first.countDown();
+            awaitQuietly(second);
+            both.countDown();
+        });
+        FFmpegKit.executeWithArgumentsAsync(TEST_ARGUMENTS, s -> {
+            second.countDown();
+            awaitQuietly(first);
+            both.countDown();
+        });
+
+        Assert.assertTrue(both.await(5, TimeUnit.SECONDS));
+    }
+
+    private static void awaitQuietly(final CountDownLatch latch) {
+        try {
+            latch.await(5, TimeUnit.SECONDS);
+        } catch (final InterruptedException ignored) {
+        }
     }
 
     @Test
