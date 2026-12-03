@@ -47,6 +47,20 @@ jobs:
             exit 1
           fi
 
+      # Published versions are immutable, so a release for one would carry an AAR that differs from the package.
+      - name: check the version isn't published yet
+        if: ${{ github.ref_type == 'tag' }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          status=$(curl -s -o /dev/null -w '%{http_code}' -u "$GITHUB_ACTOR:$GITHUB_TOKEN" \
+            "https://maven.pkg.github.com/$GITHUB_REPOSITORY/com/beeper/ffmpeg-kit/$VERSION/ffmpeg-kit-$VERSION.pom")
+          case "$status" in
+            404) ;;
+            2??|3??) echo "::error::com.beeper:ffmpeg-kit:$VERSION is already published"; exit 1 ;;
+            *) echo "::error::Checking the package registry returned HTTP $status"; exit 1 ;;
+          esac
+
       - name: set up jdk 17
         uses: actions/setup-java@v4
         with:
@@ -113,6 +127,7 @@ jobs:
           if-no-files-found: error
 
       # The release goes first and tolerates an existing one, so a failed publish can be fixed by re-running the job.
+      # Replacing an earlier run's AAR is safe: the version check above guarantees that build was never published.
       - name: create the github release
         if: ${{ github.ref_type == 'tag' }}
         env:
