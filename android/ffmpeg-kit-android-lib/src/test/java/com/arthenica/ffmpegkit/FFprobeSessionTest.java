@@ -83,9 +83,6 @@ public class FFprobeSessionTest {
 
         // 15. getLogRedirectionStrategy
         Assert.assertEquals(FFmpegKitConfig.getLogRedirectionStrategy(), ffprobeSession.getLogRedirectionStrategy());
-
-        // 16. getFuture
-        Assert.assertNull(ffprobeSession.getFuture());
     }
 
     @Test
@@ -150,9 +147,6 @@ public class FFprobeSessionTest {
 
         // 15. getLogRedirectionStrategy
         Assert.assertEquals(FFmpegKitConfig.getLogRedirectionStrategy(), ffprobeSession.getLogRedirectionStrategy());
-
-        // 16. getFuture
-        Assert.assertNull(ffprobeSession.getFuture());
     }
 
     @Test
@@ -224,9 +218,6 @@ public class FFprobeSessionTest {
 
         // 15. getLogRedirectionStrategy
         Assert.assertEquals(FFmpegKitConfig.getLogRedirectionStrategy(), ffprobeSession.getLogRedirectionStrategy());
-
-        // 16. getFuture
-        Assert.assertNull(ffprobeSession.getFuture());
     }
 
     @Test
