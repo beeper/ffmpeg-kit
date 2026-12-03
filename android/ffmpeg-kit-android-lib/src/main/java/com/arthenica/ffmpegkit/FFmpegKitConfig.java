@@ -52,9 +52,9 @@ import java.util.Set;
 import java.util.StringTokenizer;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
 
 /**
  * <p>Configuration class of <code>FFmpegKit</code> library.
@@ -112,8 +112,11 @@ public class FFmpegKitConfig {
     private static final List<Session> sessionHistoryList;
     private static final Object sessionHistoryLock;
 
-    private static int asyncConcurrencyLimit;
-    private static ExecutorService asyncExecutorService;
+    /*
+     * Runs each complete callback of an async session on its own thread, so that a callback can
+     * run another execution or wait for another callback without holding up anything else
+     */
+    private static final ExecutorService callbackExecutor;
 
     /* Global callbacks */
     private static LogCallback globalLogCallback;
@@ -135,8 +138,12 @@ public class FFmpegKitConfig {
         environment = new HashMap<>();
         ignoredSignals = new HashSet<>();
 
-        asyncConcurrencyLimit = 10;
-        asyncExecutorService = Executors.newFixedThreadPool(asyncConcurrencyLimit);
+        final AtomicInteger callbackThreadCount = new AtomicInteger();
+        callbackExecutor = Executors.newCachedThreadPool(runnable -> {
+            final Thread thread = new Thread(runnable, "ffmpeg-kit-callback-" + callbackThreadCount.incrementAndGet());
+            thread.setDaemon(true);
+            return thread;
+        });
 
         sessionHistorySize = 10;
         sessionHistoryMap = new LinkedHashMap<>();
@@ -674,14 +681,7 @@ public class FFmpegKitConfig {
      */
     public static void ffmpegExecute(final FFmpegSession ffmpegSession) {
         ffmpegSession.startRunning();
-
-        try {
-            final int returnCode = FFmpegKitWorkers.execute(false, ffmpegSession);
-            ffmpegSession.complete(new ReturnCode(returnCode));
-        } catch (final Exception e) {
-            ffmpegSession.fail(e);
-            android.util.Log.w(FFmpegKitConfig.TAG, String.format("FFmpeg execute failed: %s.%s", FFmpegKitConfig.argumentsToString(ffmpegSession.getArguments()), Exceptions.getStackTraceString(e)));
-        }
+        FFmpegKitWorkers.execute(ffmpegSession, (returnCode, failure) -> finish(ffmpegSession, returnCode, failure, 0));
     }
 
     /**
@@ -691,14 +691,7 @@ public class FFmpegKitConfig {
      */
     public static void ffprobeExecute(final FFprobeSession ffprobeSession) {
         ffprobeSession.startRunning();
-
-        try {
-            final int returnCode = FFmpegKitWorkers.execute(true, ffprobeSession);
-            ffprobeSession.complete(new ReturnCode(returnCode));
-        } catch (final Exception e) {
-            ffprobeSession.fail(e);
-            android.util.Log.w(FFmpegKitConfig.TAG, String.format("FFprobe execute failed: %s.%s", FFmpegKitConfig.argumentsToString(ffprobeSession.getArguments()), Exceptions.getStackTraceString(e)));
-        }
+        FFmpegKitWorkers.execute(ffprobeSession, (returnCode, failure) -> finish(ffprobeSession, returnCode, failure, 0));
     }
 
     /**
@@ -709,27 +702,7 @@ public class FFmpegKitConfig {
      */
     public static void getMediaInformationExecute(final MediaInformationSession mediaInformationSession, final int waitTimeout) {
         mediaInformationSession.startRunning();
-
-        try {
-            final int returnCodeValue = FFmpegKitWorkers.execute(true, mediaInformationSession);
-            final ReturnCode returnCode = new ReturnCode(returnCodeValue);
-            mediaInformationSession.complete(returnCode);
-            if (returnCode.isValueSuccess()) {
-                List<Log> allLogs = mediaInformationSession.getAllLogs(waitTimeout);
-                final StringBuilder ffprobeJsonOutput = new StringBuilder();
-                for (int i = 0, allLogsSize = allLogs.size(); i < allLogsSize; i++) {
-                    Log log = allLogs.get(i);
-                    if (log.getLevel() == Level.AV_LOG_STDERR) {
-                        ffprobeJsonOutput.append(log.getMessage());
-                    }
-                }
-                MediaInformation mediaInformation = MediaInformationJsonParser.fromWithError(ffprobeJsonOutput.toString());
-                mediaInformationSession.setMediaInformation(mediaInformation);
-            }
-        } catch (final Exception e) {
-            mediaInformationSession.fail(e);
-            android.util.Log.w(FFmpegKitConfig.TAG, String.format("Get media information execute failed: %s.%s", FFmpegKitConfig.argumentsToString(mediaInformationSession.getArguments()), Exceptions.getStackTraceString(e)));
-        }
+        FFmpegKitWorkers.execute(mediaInformationSession, (returnCode, failure) -> finish(mediaInformationSession, returnCode, failure, waitTimeout));
     }
 
     /**
@@ -742,25 +715,10 @@ public class FFmpegKitConfig {
      * @param ffmpegSession FFmpeg session which includes command options/arguments
      */
     public static void asyncFFmpegExecute(final FFmpegSession ffmpegSession) {
-        AsyncFFmpegExecuteTask asyncFFmpegExecuteTask = new AsyncFFmpegExecuteTask(ffmpegSession);
-        Future<?> future = asyncExecutorService.submit(asyncFFmpegExecuteTask);
-        ffmpegSession.setFuture(future);
-    }
-
-    /**
-     * <p>Starts an asynchronous FFmpeg execution for the given session.
-     *
-     * <p>Note that this method returns immediately and does not wait the execution to complete.
-     * You must use an {@link FFmpegSessionCompleteCallback} if you want to be notified about the
-     * result.
-     *
-     * @param ffmpegSession   FFmpeg session which includes command options/arguments
-     * @param executorService executor service that will be used to run this asynchronous operation
-     */
-    public static void asyncFFmpegExecute(final FFmpegSession ffmpegSession, final ExecutorService executorService) {
-        AsyncFFmpegExecuteTask asyncFFmpegExecuteTask = new AsyncFFmpegExecuteTask(ffmpegSession);
-        Future<?> future = executorService.submit(asyncFFmpegExecuteTask);
-        ffmpegSession.setFuture(future);
+        asyncExecute(ffmpegSession, 0, () -> {
+            notifyComplete(ffmpegSession.getCompleteCallback(), FFmpegSessionCompleteCallback::apply, ffmpegSession, "session");
+            notifyComplete(globalFFmpegSessionCompleteCallback, FFmpegSessionCompleteCallback::apply, ffmpegSession, "global");
+        });
     }
 
     /**
@@ -773,25 +731,10 @@ public class FFmpegKitConfig {
      * @param ffprobeSession FFprobe session which includes command options/arguments
      */
     public static void asyncFFprobeExecute(final FFprobeSession ffprobeSession) {
-        AsyncFFprobeExecuteTask asyncFFmpegExecuteTask = new AsyncFFprobeExecuteTask(ffprobeSession);
-        Future<?> future = asyncExecutorService.submit(asyncFFmpegExecuteTask);
-        ffprobeSession.setFuture(future);
-    }
-
-    /**
-     * <p>Starts an asynchronous FFprobe execution for the given session.
-     *
-     * <p>Note that this method returns immediately and does not wait the execution to complete.
-     * You must use an {@link FFprobeSessionCompleteCallback} if you want to be notified about the
-     * result.
-     *
-     * @param ffprobeSession  FFprobe session which includes command options/arguments
-     * @param executorService executor service that will be used to run this asynchronous operation
-     */
-    public static void asyncFFprobeExecute(final FFprobeSession ffprobeSession, final ExecutorService executorService) {
-        AsyncFFprobeExecuteTask asyncFFmpegExecuteTask = new AsyncFFprobeExecuteTask(ffprobeSession);
-        Future<?> future = executorService.submit(asyncFFmpegExecuteTask);
-        ffprobeSession.setFuture(future);
+        asyncExecute(ffprobeSession, 0, () -> {
+            notifyComplete(ffprobeSession.getCompleteCallback(), FFprobeSessionCompleteCallback::apply, ffprobeSession, "session");
+            notifyComplete(globalFFprobeSessionCompleteCallback, FFprobeSessionCompleteCallback::apply, ffprobeSession, "global");
+        });
     }
 
     /**
@@ -806,58 +749,50 @@ public class FFmpegKitConfig {
      * @param waitTimeout             max time to wait until media information is transmitted
      */
     public static void asyncGetMediaInformationExecute(final MediaInformationSession mediaInformationSession, final int waitTimeout) {
-        AsyncGetMediaInformationTask asyncGetMediaInformationTask = new AsyncGetMediaInformationTask(mediaInformationSession, waitTimeout);
-        Future<?> future = asyncExecutorService.submit(asyncGetMediaInformationTask);
-        mediaInformationSession.setFuture(future);
+        asyncExecute(mediaInformationSession, waitTimeout, () -> {
+            notifyComplete(mediaInformationSession.getCompleteCallback(), MediaInformationSessionCompleteCallback::apply, mediaInformationSession, "session");
+            notifyComplete(globalMediaInformationSessionCompleteCallback, MediaInformationSessionCompleteCallback::apply, mediaInformationSession, "global");
+        });
     }
 
-    /**
-     * <p>Starts an asynchronous FFprobe execution for the given media information session.
-     *
-     * <p>Note that this method returns immediately and does not wait the execution to complete.
-     * You must use a {@link MediaInformationSessionCompleteCallback} if you want to be notified
-     * about the result.
-     *
-     * @param mediaInformationSession media information session which includes command
-     *                                options/arguments
-     * @param executorService         executor service that will be used to run this asynchronous
-     *                                operation
-     * @param waitTimeout             max time to wait until media information is transmitted
-     */
-    public static void asyncGetMediaInformationExecute(final MediaInformationSession mediaInformationSession, final ExecutorService executorService, final int waitTimeout) {
-        AsyncGetMediaInformationTask asyncGetMediaInformationTask = new AsyncGetMediaInformationTask(mediaInformationSession, waitTimeout);
-        Future<?> future = executorService.submit(asyncGetMediaInformationTask);
-        mediaInformationSession.setFuture(future);
+    private static void asyncExecute(final AbstractSession session, final int waitTimeout, final Runnable completeCallbacks) {
+        session.startRunning();
+        FFmpegKitWorkers.executeAsync(session, (returnCode, failure) -> {
+            finish(session, returnCode, failure, waitTimeout);
+            callbackExecutor.execute(completeCallbacks);
+        });
     }
 
-    /**
-     * Returns the maximum number of async sessions that will be executed in parallel.
-     *
-     * @return maximum number of async sessions that will be executed in parallel
-     */
-    public static int getAsyncConcurrencyLimit() {
-        return asyncConcurrencyLimit;
+    private static <C, S> void notifyComplete(final C callback, final BiConsumer<C, S> apply, final S session, final String kind) {
+        if (callback != null) {
+            try {
+                apply.accept(callback, session);
+            } catch (final Exception e) {
+                android.util.Log.e(FFmpegKitConfig.TAG, String.format("Exception thrown inside %s complete callback.%s", kind, Exceptions.getStackTraceString(e)));
+            }
+        }
     }
 
-    /**
-     * Sets the maximum number of async sessions that will be executed in parallel. If more
-     * sessions are submitted those will be queued.
-     *
-     * @param asyncConcurrencyLimit new async concurrency limit
-     */
-    public static void setAsyncConcurrencyLimit(final int asyncConcurrencyLimit) {
+    private static void finish(final AbstractSession session, final int returnCode, final Exception failure, final int waitTimeout) {
+        if (failure != null) {
+            session.fail(failure);
+            android.util.Log.w(FFmpegKitConfig.TAG, String.format("Execute failed: %s.%s", FFmpegKitConfig.argumentsToString(session.getArguments()), Exceptions.getStackTraceString(failure)));
+            return;
+        }
 
-        if (asyncConcurrencyLimit > 0) {
-
-            /* SET THE NEW LIMIT */
-            FFmpegKitConfig.asyncConcurrencyLimit = asyncConcurrencyLimit;
-            ExecutorService oldAsyncExecutorService = FFmpegKitConfig.asyncExecutorService;
-
-            /* CREATE THE NEW ASYNC THREAD POOL */
-            FFmpegKitConfig.asyncExecutorService = Executors.newFixedThreadPool(asyncConcurrencyLimit);
-
-            /* STOP THE OLD ASYNC THREAD POOL */
-            oldAsyncExecutorService.shutdown();
+        session.complete(new ReturnCode(returnCode));
+        if (session.isMediaInformation() && ReturnCode.isSuccess(session.getReturnCode())) {
+            try {
+                final StringBuilder ffprobeJsonOutput = new StringBuilder();
+                for (final Log log : session.getAllLogs(waitTimeout)) {
+                    if (log.getLevel() == Level.AV_LOG_STDERR) {
+                        ffprobeJsonOutput.append(log.getMessage());
+                    }
+                }
+                ((MediaInformationSession) session).setMediaInformation(MediaInformationJsonParser.fromWithError(ffprobeJsonOutput.toString()));
+            } catch (final Exception e) {
+                finish(session, returnCode, e, waitTimeout);
+            }
         }
     }
 

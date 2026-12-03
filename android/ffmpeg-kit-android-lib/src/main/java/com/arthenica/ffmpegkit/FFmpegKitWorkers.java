@@ -32,18 +32,20 @@ import android.os.ParcelFileDescriptor;
 import android.os.RemoteException;
 import android.os.SystemClock;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Queue;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 /**
- * <p>The calling process's pool of {@link FFmpegKitWorker} processes. Each worker runs one
- * execution of this process at a time. Further executions wait for a free worker. A worker is
- * bound when it is first needed and unbound after {@link #IDLE_TIMEOUT_MILLIS} without use, which
- * makes its process exit.
+ * <p>The calling process's pool of {@link FFmpegKitWorker} processes. Executions wait in one queue
+ * and are run in order by one dispatcher thread per worker, so each worker runs one execution of
+ * this process at a time. A worker is bound when it is first needed and unbound after
+ * {@link #IDLE_TIMEOUT_MILLIS} without use, which makes its process exit.
  */
 final class FFmpegKitWorkers {
 
@@ -69,10 +71,20 @@ final class FFmpegKitWorkers {
     /* Guarded by lock */
     private static Context context;
     private static Worker[] workers;
+    private static boolean dispatchersStarted;
+    private static final Queue<Execution> queue = new ArrayDeque<>();
+    /* Queued and dispatched executions */
     private static final List<Execution> executions = new ArrayList<>();
 
     interface WorkerCall<T> {
         T call(IFFmpegKitWorker worker) throws RemoteException;
+    }
+
+    /**
+     * Receives the result of an execution: its return code, or the reason it failed.
+     */
+    interface Completion {
+        void complete(int returnCode, Exception failure);
     }
 
     private static final class Worker implements ServiceConnection {
@@ -116,12 +128,28 @@ final class FFmpegKitWorkers {
     private static final class Execution extends IFFmpegKitExecution.Stub {
         final AbstractSession session;
         final long sessionId;
+        final Completion completion;
         Worker worker;
         IFFmpegKitWorker dispatchedTo;
+        boolean completed;
 
-        Execution(final AbstractSession session) {
+        Execution(final AbstractSession session, final Completion completion) {
             this.session = session;
             this.sessionId = session.getSessionId();
+            this.completion = completion;
+        }
+
+        void complete(final int returnCode, final Exception failure) {
+            try {
+                completion.complete(returnCode, failure);
+            } catch (final RuntimeException e) {
+                // A dispatcher must survive this, or the pool loses a worker slot
+                android.util.Log.e(FFmpegKitConfig.TAG, "Failed to complete an execution.", e);
+            }
+            synchronized (lock) {
+                completed = true;
+                lock.notifyAll();
+            }
         }
 
         @Override
@@ -164,68 +192,124 @@ final class FFmpegKitWorkers {
     }
 
     /**
-     * Runs an execution in a worker once one is free.
+     * Queues an execution and waits until <code>completion</code> has received its result.
+     */
+    static void execute(final AbstractSession session, final Completion completion) {
+        final Execution execution = new Execution(session, completion);
+        final IllegalStateException rejection;
+        synchronized (lock) {
+            rejection = rejection(true);
+            if (rejection == null) {
+                enqueue(execution);
+                while (!execution.completed) {
+                    waitForChange();
+                }
+            }
+        }
+        if (rejection != null) {
+            execution.complete(0, rejection);
+        }
+    }
+
+    /**
+     * Queues an execution. <code>completion</code> receives its result on a dispatcher thread, or
+     * on the calling thread if the execution can't be queued.
+     */
+    static void executeAsync(final AbstractSession session, final Completion completion) {
+        final Execution execution = new Execution(session, completion);
+        final IllegalStateException rejection;
+        synchronized (lock) {
+            rejection = rejection(false);
+            if (rejection == null) {
+                enqueue(execution);
+            }
+        }
+        if (rejection != null) {
+            execution.complete(0, rejection);
+        }
+    }
+
+    private static void enqueue(final Execution execution) {
+        executions.add(execution);
+        queue.add(execution);
+        if (!dispatchersStarted) {
+            dispatchersStarted = true;
+            for (int i = 0; i < workers.length; i++) {
+                final Thread thread = new Thread(FFmpegKitWorkers::dispatch, "ffmpeg-kit-dispatcher-" + i);
+                thread.setDaemon(true);
+                thread.start();
+            }
+        }
+        lock.notifyAll();
+    }
+
+    /**
+     * Body of a dispatcher thread. Since there is one dispatcher per worker, a free worker is
+     * always left for the execution it takes.
+     */
+    private static void dispatch() {
+        while (true) {
+            final Execution execution;
+            synchronized (lock) {
+                while (queue.isEmpty()) {
+                    waitForChange();
+                }
+                execution = queue.remove();
+            }
+
+            int returnCode = ReturnCode.CANCEL;
+            Exception failure = null;
+            try {
+                returnCode = run(execution);
+            } catch (final RemoteException | RuntimeException e) {
+                failure = e;
+            } finally {
+                synchronized (lock) {
+                    executions.remove(execution);
+                    if (execution.worker != null) {
+                        execution.worker.execution = null;
+                        release(execution.worker);
+                    }
+                }
+            }
+            execution.complete(returnCode, failure);
+        }
+    }
+
+    /**
+     * Runs an execution in a free worker.
      *
      * @return the return code of the execution, {@link ReturnCode#CANCEL} if it was cancelled
      * before it started
      * @throws DeadObjectException if the worker process died
      */
-    static int execute(final boolean ffprobe, final AbstractSession session) throws RemoteException {
-        final Execution execution = new Execution(session);
-        try {
-            final IFFmpegKitWorker binder = dispatch(execution);
-            if (binder == null) {
+    private static int run(final Execution execution) throws RemoteException {
+        final IFFmpegKitWorker binder;
+        synchronized (lock) {
+            if (execution.session.cancelRequested) {
                 return ReturnCode.CANCEL;
             }
-            try {
-                return binder.execute(ffprobe, session.getSessionId(), session.getArguments(), execution,
-                        FFmpegKitConfig.isRedirectionEnabled(), FFmpegKitConfig.getLogLevel().getValue(),
-                        FFmpegKitConfig.getEnvironment(), FFmpegKitConfig.getIgnoredSignals());
-            } catch (final DeadObjectException e) {
-                synchronized (lock) {
-                    if (execution.worker.binder == binder) {
-                        disconnect(execution.worker);
-                    }
-                }
-                throw workerDied(execution.worker, e);
-            }
-        } finally {
-            synchronized (lock) {
-                executions.remove(execution);
-                if (execution.worker != null) {
-                    execution.worker.execution = null;
-                    release(execution.worker);
-                }
-            }
-        }
-    }
-
-    /**
-     * Waits for a free worker and connects to it.
-     *
-     * @return the worker's binder, or null if the execution was cancelled first
-     */
-    private static IFFmpegKitWorker dispatch(final Execution execution) throws RemoteException {
-        synchronized (lock) {
-            checkCanWait();
-            executions.add(execution);
-
-            Worker worker;
-            while ((worker = findWorker(true)) == null && !execution.session.cancelRequested) {
-                waitForChange();
-            }
-            if (execution.session.cancelRequested) {
-                return null;
-            }
-
+            final Worker worker = findWorker(true);
             worker.execution = execution;
             execution.worker = worker;
-            final IFFmpegKitWorker binder = connect(worker, execution);
+            binder = connect(worker, execution);
             if (execution.session.cancelRequested) {
-                return null;
+                return ReturnCode.CANCEL;
             }
             execution.dispatchedTo = binder;
-            return binder;
+        }
+
+        try {
+            return binder.execute(!execution.session.isFFmpeg(), execution.sessionId, execution.session.getArguments(), execution,
+                    FFmpegKitConfig.isRedirectionEnabled(), FFmpegKitConfig.getLogLevel().getValue(),
+                    FFmpegKitConfig.getEnvironment(), FFmpegKitConfig.getIgnoredSignals());
+        } catch (final DeadObjectException e) {
+            synchronized (lock) {
+                if (execution.worker.binder == binder) {
+                    disconnect(execution.worker);
+                }
+            }
+            throw workerDied(execution.worker, e);
         }
     }
 
@@ -235,7 +319,10 @@ final class FFmpegKitWorkers {
     static <T> T call(final WorkerCall<T> call) {
         final Worker worker;
         synchronized (lock) {
-            checkCanWait();
+            final IllegalStateException rejection = rejection(true);
+            if (rejection != null) {
+                throw rejection;
+            }
             worker = findWorker(false);
         }
 
@@ -255,10 +342,11 @@ final class FFmpegKitWorkers {
     }
 
     /**
-     * Cancels a session of this process, also before its execution started, or all running
-     * executions if <code>sessionId</code> is 0.
+     * Cancels a session of this process, also before its execution started, or all queued and
+     * running executions if <code>sessionId</code> is 0.
      */
     static void cancel(final long sessionId) {
+        final List<Execution> dequeued = new ArrayList<>();
         synchronized (lock) {
             if (sessionId != 0) {
                 final Session session = FFmpegKitConfig.getSession(sessionId);
@@ -267,11 +355,13 @@ final class FFmpegKitWorkers {
                 }
             }
             for (final Execution execution : executions) {
-                if (sessionId == 0 ? execution.dispatchedTo == null : execution.sessionId != sessionId) {
+                if (sessionId != 0 && execution.sessionId != sessionId) {
                     continue;
                 }
                 execution.session.cancelRequested = true;
-                if (execution.dispatchedTo != null) {
+                if (queue.remove(execution)) {
+                    dequeued.add(execution);
+                } else if (execution.dispatchedTo != null) {
                     try {
                         execution.dispatchedTo.cancel(execution);
                     } catch (final RemoteException ignored) {
@@ -279,7 +369,13 @@ final class FFmpegKitWorkers {
                     }
                 }
             }
+            executions.removeAll(dequeued);
             lock.notifyAll();
+        }
+
+        // Queued executions end right away instead of when a dispatcher reaches them
+        for (final Execution execution : dequeued) {
+            execution.complete(ReturnCode.CANCEL, null);
         }
     }
 
@@ -386,13 +482,18 @@ final class FFmpegKitWorkers {
         }
     }
 
-    private static void checkCanWait() {
+    /**
+     * Returns why the calling thread can't queue an execution, or wait for one if
+     * <code>wait</code> is true. Returns null if it can.
+     */
+    private static IllegalStateException rejection(final boolean wait) {
         if (context == null) {
-            throw new IllegalStateException("FFmpegKitConfig.init() was not called in this process.");
+            return new IllegalStateException("FFmpegKitConfig.init() was not called in this process.");
         }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && Looper.getMainLooper().isCurrentThread()) {
+        if (wait && Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && Looper.getMainLooper().isCurrentThread()) {
             // Before API level 29, service connections are reported to the main thread, which would wait for them
-            throw new IllegalStateException("FFmpegKit can't wait for a worker on the main thread before API level 29.");
+            return new IllegalStateException("FFmpegKit can't wait for a worker on the main thread before API level 29.");
         }
+        return null;
     }
 }

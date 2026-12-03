@@ -26,7 +26,6 @@ import com.arthenica.smartexception.java.Exceptions;
 import java.util.Date;
 import java.util.LinkedList;
 import java.util.List;
-import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
@@ -86,11 +85,6 @@ public abstract class AbstractSession implements Session {
     protected final Object logsLock;
 
     /**
-     * Future created for sessions executed asynchronously.
-     */
-    protected Future<?> future;
-
-    /**
      * State of the session.
      */
     protected SessionState state;
@@ -134,7 +128,6 @@ public abstract class AbstractSession implements Session {
         this.arguments = arguments;
         this.logs = new LinkedList<>();
         this.logsLock = new Object();
-        this.future = null;
         this.state = SessionState.CREATED;
         this.returnCode = null;
         this.failStackTrace = null;
@@ -293,11 +286,6 @@ public abstract class AbstractSession implements Session {
     }
 
     @Override
-    public Future<?> getFuture() {
-        return future;
-    }
-
-    @Override
     public void cancel() {
         if (state == SessionState.RUNNING) {
             FFmpegKit.cancel(sessionId);
@@ -320,15 +308,6 @@ public abstract class AbstractSession implements Session {
                 }
             }
         }
-    }
-
-    /**
-     * Sets the future created for this session.
-     *
-     * @param future future that runs this session asynchronously
-     */
-    void setFuture(final Future<?> future) {
-        this.future = future;
     }
 
     /**
