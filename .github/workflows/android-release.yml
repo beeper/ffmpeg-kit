@@ -72,7 +72,7 @@ jobs:
       - name: install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends autoconf automake libtool pkg-config gperf texinfo nasm meson ninja-build autopoint groff
+          sudo apt-get install -y --no-install-recommends autoconf automake libtool pkg-config gperf texinfo nasm yasm meson ninja-build autopoint groff
 
       # android.sh uses the first cmake it finds under the SDK, so keep only the pinned one.
       - name: install the android ndk and cmake
