@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 SpiritCroc
+ * Copyright (c) 2026 Beeper
  *
  * This file is part of FFmpegKit.
  *
