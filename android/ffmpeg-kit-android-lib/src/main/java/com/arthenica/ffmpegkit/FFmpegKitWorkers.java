@@ -1,0 +1,398 @@
+/*
+ * Copyright (c) 2026 Beeper
+ *
+ * This file is part of FFmpegKit.
+ *
+ * FFmpegKit is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * FFmpegKit is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License for more details.
+ *
+ *  You should have received a copy of the GNU Lesser General Public License
+ *  along with FFmpegKit.  If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package com.arthenica.ffmpegkit;
+
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.ServiceConnection;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.DeadObjectException;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.ParcelFileDescriptor;
+import android.os.RemoteException;
+import android.os.SystemClock;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * <p>The calling process's pool of {@link FFmpegKitWorker} processes. Each worker runs one
+ * execution of this process at a time. Further executions wait for a free worker. A worker is
+ * bound when it is first needed and unbound after {@link #IDLE_TIMEOUT_MILLIS} without use, which
+ * makes its process exit.
+ */
+final class FFmpegKitWorkers {
+
+    /**
+     * One entry per worker process declared in the library manifest. Their number is the maximum
+     * pool size.
+     */
+    static final Class<?>[] SERVICES = {
+            FFmpegKitWorker.Process0.class, FFmpegKitWorker.Process1.class, FFmpegKitWorker.Process2.class, FFmpegKitWorker.Process3.class,
+            FFmpegKitWorker.Process4.class, FFmpegKitWorker.Process5.class, FFmpegKitWorker.Process6.class, FFmpegKitWorker.Process7.class};
+
+    private static final long IDLE_TIMEOUT_MILLIS = 60_000;
+
+    private static final Object lock = new Object();
+
+    /* Runs idle timeouts and, from API level 29 on, the service connection callbacks */
+    private static final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+        final Thread thread = new Thread(runnable, "ffmpeg-kit-workers");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    /* Guarded by lock */
+    private static Context context;
+    private static Worker[] workers;
+    private static final List<Execution> executions = new ArrayList<>();
+
+    interface WorkerCall<T> {
+        T call(IFFmpegKitWorker worker) throws RemoteException;
+    }
+
+    private static final class Worker implements ServiceConnection {
+        final ComponentName component;
+        boolean bound;
+        IFFmpegKitWorker binder;
+        Execution execution;
+        int users;
+        long idleSince;
+        ScheduledFuture<?> idleTimeout;
+
+        Worker(final ComponentName component) {
+            this.component = component;
+        }
+
+        @Override
+        public void onServiceConnected(final ComponentName name, final IBinder service) {
+            synchronized (lock) {
+                binder = IFFmpegKitWorker.Stub.asInterface(service);
+                lock.notifyAll();
+            }
+        }
+
+        @Override
+        public void onServiceDisconnected(final ComponentName name) {
+            synchronized (lock) {
+                disconnect(this);
+            }
+        }
+
+        @Override
+        public void onBindingDied(final ComponentName name) {
+            onServiceDisconnected(name);
+        }
+    }
+
+    /**
+     * An execution of this process. Its worker reports logs and statistics to it and opens SAF
+     * urls through it.
+     */
+    private static final class Execution extends IFFmpegKitExecution.Stub {
+        final AbstractSession session;
+        final long sessionId;
+        Worker worker;
+        IFFmpegKitWorker dispatchedTo;
+
+        Execution(final AbstractSession session) {
+            this.session = session;
+            this.sessionId = session.getSessionId();
+        }
+
+        @Override
+        public void log(final int level, final byte[] message) {
+            FFmpegKitConfig.log(sessionId, level, message);
+        }
+
+        @Override
+        public void statistics(final int videoFrameNumber, final float videoFps, final float videoQuality, final long size, final double time, final double bitrate, final double speed) {
+            FFmpegKitConfig.statistics(sessionId, videoFrameNumber, videoFps, videoQuality, size, time, bitrate, speed);
+        }
+
+        @Override
+        public ParcelFileDescriptor safOpen(final int safId) {
+            return FFmpegKitConfig.safOpen(safId);
+        }
+
+        @Override
+        public boolean isCancelled() {
+            return session.cancelRequested;
+        }
+    }
+
+    private FFmpegKitWorkers() {
+    }
+
+    static void init(final Context context, final int maxWorkers) {
+        if (maxWorkers < 1 || maxWorkers > SERVICES.length) {
+            throw new IllegalArgumentException(String.format("maxWorkers must be between 1 and %d, not %d.", SERVICES.length, maxWorkers));
+        }
+        synchronized (lock) {
+            if (FFmpegKitWorkers.context == null) {
+                FFmpegKitWorkers.context = context.getApplicationContext();
+                workers = new Worker[maxWorkers];
+                for (int i = 0; i < maxWorkers; i++) {
+                    workers[i] = new Worker(new ComponentName(context, SERVICES[i]));
+                }
+            }
+        }
+    }
+
+    /**
+     * Runs an execution in a worker once one is free.
+     *
+     * @return the return code of the execution, {@link ReturnCode#CANCEL} if it was cancelled
+     * before it started
+     * @throws DeadObjectException if the worker process died
+     */
+    static int execute(final boolean ffprobe, final AbstractSession session) throws RemoteException {
+        final Execution execution = new Execution(session);
+        try {
+            final IFFmpegKitWorker binder = dispatch(execution);
+            if (binder == null) {
+                return ReturnCode.CANCEL;
+            }
+            try {
+                return binder.execute(ffprobe, session.getSessionId(), session.getArguments(), execution,
+                        FFmpegKitConfig.isRedirectionEnabled(), FFmpegKitConfig.getLogLevel().getValue(),
+                        FFmpegKitConfig.getEnvironment(), FFmpegKitConfig.getIgnoredSignals());
+            } catch (final DeadObjectException e) {
+                synchronized (lock) {
+                    if (execution.worker.binder == binder) {
+                        disconnect(execution.worker);
+                    }
+                }
+                throw workerDied(execution.worker, e);
+            }
+        } finally {
+            synchronized (lock) {
+                executions.remove(execution);
+                if (execution.worker != null) {
+                    execution.worker.execution = null;
+                    release(execution.worker);
+                }
+            }
+        }
+    }
+
+    /**
+     * Waits for a free worker and connects to it.
+     *
+     * @return the worker's binder, or null if the execution was cancelled first
+     */
+    private static IFFmpegKitWorker dispatch(final Execution execution) throws RemoteException {
+        synchronized (lock) {
+            checkCanWait();
+            executions.add(execution);
+
+            Worker worker;
+            while ((worker = findWorker(true)) == null && !execution.session.cancelRequested) {
+                waitForChange();
+            }
+            if (execution.session.cancelRequested) {
+                return null;
+            }
+
+            worker.execution = execution;
+            execution.worker = worker;
+            final IFFmpegKitWorker binder = connect(worker, execution);
+            if (execution.session.cancelRequested) {
+                return null;
+            }
+            execution.dispatchedTo = binder;
+            return binder;
+        }
+    }
+
+    /**
+     * Calls a worker outside of any execution, such as to read version information.
+     */
+    static <T> T call(final WorkerCall<T> call) {
+        final Worker worker;
+        synchronized (lock) {
+            checkCanWait();
+            worker = findWorker(false);
+        }
+
+        try {
+            final IFFmpegKitWorker binder;
+            synchronized (lock) {
+                binder = connect(worker, null);
+            }
+            return call.call(binder);
+        } catch (final RemoteException e) {
+            throw new IllegalStateException("FFmpegKit worker call failed.", e);
+        } finally {
+            synchronized (lock) {
+                release(worker);
+            }
+        }
+    }
+
+    /**
+     * Cancels a session of this process, also before its execution started, or all running
+     * executions if <code>sessionId</code> is 0.
+     */
+    static void cancel(final long sessionId) {
+        synchronized (lock) {
+            if (sessionId != 0) {
+                final Session session = FFmpegKitConfig.getSession(sessionId);
+                if (session instanceof AbstractSession) {
+                    ((AbstractSession) session).cancelRequested = true;
+                }
+            }
+            for (final Execution execution : executions) {
+                if (sessionId == 0 ? execution.dispatchedTo == null : execution.sessionId != sessionId) {
+                    continue;
+                }
+                execution.session.cancelRequested = true;
+                if (execution.dispatchedTo != null) {
+                    try {
+                        execution.dispatchedTo.cancel(execution);
+                    } catch (final RemoteException ignored) {
+                        // The worker died, which fails the execution anyway
+                    }
+                }
+            }
+            lock.notifyAll();
+        }
+    }
+
+    /**
+     * Picks a worker, preferring one that is already connected.
+     *
+     * @param forExecution true to only return workers without an execution
+     * @return the worker, or null if none is free
+     */
+    private static Worker findWorker(final boolean forExecution) {
+        Worker candidate = null;
+        for (final Worker worker : workers) {
+            if (forExecution && worker.execution != null) {
+                continue;
+            }
+            if (worker.binder != null) {
+                return worker;
+            }
+            if (candidate == null) {
+                candidate = worker;
+            }
+        }
+        return candidate;
+    }
+
+    /**
+     * Binds the worker if needed and waits until it is connected. The caller must release it.
+     *
+     * @return the worker's binder, or null if <code>execution</code> was cancelled meanwhile
+     */
+    private static IFFmpegKitWorker connect(final Worker worker, final Execution execution) throws RemoteException {
+        worker.users++;
+        if (worker.idleTimeout != null) {
+            worker.idleTimeout.cancel(false);
+            worker.idleTimeout = null;
+        }
+
+        if (!worker.bound) {
+            final Intent intent = new Intent().setComponent(worker.component);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                worker.bound = context.bindService(intent, Context.BIND_AUTO_CREATE, scheduler, worker);
+            } else {
+                worker.bound = context.bindService(intent, worker, Context.BIND_AUTO_CREATE);
+            }
+            if (!worker.bound) {
+                context.unbindService(worker);
+                throw new IllegalStateException(String.format("Failed to bind %s.", worker.component.flattenToShortString()));
+            }
+        }
+
+        while (worker.bound && worker.binder == null && (execution == null || !execution.session.cancelRequested)) {
+            waitForChange();
+        }
+        if (!worker.bound) {
+            throw workerDied(worker, null);
+        }
+        return worker.binder;
+    }
+
+    private static void release(final Worker worker) {
+        worker.users--;
+        if (worker.users == 0 && worker.bound) {
+            worker.idleSince = SystemClock.uptimeMillis();
+            worker.idleTimeout = scheduler.schedule(() -> {
+                synchronized (lock) {
+                    if (worker.users == 0 && SystemClock.uptimeMillis() - worker.idleSince >= IDLE_TIMEOUT_MILLIS) {
+                        disconnect(worker);
+                    }
+                }
+            }, IDLE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
+        }
+        lock.notifyAll();
+    }
+
+    /**
+     * Unbinds a worker that died or is no longer needed. The next use binds it again, which
+     * starts a new worker process.
+     */
+    private static void disconnect(final Worker worker) {
+        if (worker.bound) {
+            context.unbindService(worker);
+            worker.bound = false;
+            worker.binder = null;
+            lock.notifyAll();
+        }
+    }
+
+    private static DeadObjectException workerDied(final Worker worker, final RemoteException cause) {
+        String processName;
+        try {
+            processName = context.getPackageManager().getServiceInfo(worker.component, 0).processName;
+        } catch (final PackageManager.NameNotFoundException e) {
+            processName = worker.component.flattenToShortString();
+        }
+        final DeadObjectException exception = new DeadObjectException(String.format("FFmpegKit worker process %s died.", processName));
+        exception.initCause(cause);
+        return exception;
+    }
+
+    private static void waitForChange() {
+        try {
+            lock.wait();
+        } catch (final InterruptedException ignored) {
+        }
+    }
+
+    private static void checkCanWait() {
+        if (context == null) {
+            throw new IllegalStateException("FFmpegKitConfig.init() was not called in this process.");
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && Looper.getMainLooper().isCurrentThread()) {
+            // Before API level 29, service connections are reported to the main thread, which would wait for them
+            throw new IllegalStateException("FFmpegKit can't wait for a worker on the main thread before API level 29.");
+        }
+    }
+}

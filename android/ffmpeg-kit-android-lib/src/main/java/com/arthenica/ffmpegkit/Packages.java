@@ -74,7 +74,10 @@ public class Packages {
      * @return predicted FFmpegKit binary package name
      */
     public static String getPackageName() {
-        final List<String> externalLibraryList = getExternalLibraries();
+        return getPackageName(getExternalLibraries());
+    }
+
+    static String getPackageName(final List<String> externalLibraryList) {
         final boolean speex = externalLibraryList.contains("speex");
         final boolean fribidi = externalLibraryList.contains("fribidi");
         final boolean gnutls = externalLibraryList.contains("gnutls");
@@ -257,8 +260,10 @@ public class Packages {
      * @return enabled external libraries
      */
     public static List<String> getExternalLibraries() {
-        final String buildConfiguration = AbiDetect.getNativeBuildConf();
+        return getExternalLibraries(FFmpegKitWorkers.call(IFFmpegKitWorker::getBuildConfiguration));
+    }
 
+    static List<String> getExternalLibraries(final String buildConfiguration) {
         final List<String> enabledLibraryList = new ArrayList<>();
         for (String supportedExternalLibrary : supportedExternalLibraries) {
             if (buildConfiguration.contains("enable-" + supportedExternalLibrary) ||

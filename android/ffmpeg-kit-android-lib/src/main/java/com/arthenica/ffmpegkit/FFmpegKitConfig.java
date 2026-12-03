@@ -27,6 +27,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.ParcelFileDescriptor;
 import android.provider.DocumentsContract;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
 import android.util.SparseArray;
 
 import com.arthenica.smartexception.java.Exceptions;
@@ -38,11 +41,14 @@ import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.StringTokenizer;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -56,21 +62,14 @@ import java.util.concurrent.atomic.AtomicReference;
 public class FFmpegKitConfig {
 
     static class SAFProtocolUrl {
-        private final Integer safId;
         private final Uri uri;
         private final String openMode;
         private final ContentResolver contentResolver;
-        private ParcelFileDescriptor parcelFileDescriptor;
 
-        public SAFProtocolUrl(final Integer safId, final Uri uri, final String openMode, final ContentResolver contentResolver) {
-            this.safId = safId;
+        public SAFProtocolUrl(final Uri uri, final String openMode, final ContentResolver contentResolver) {
             this.uri = uri;
             this.openMode = openMode;
             this.contentResolver = contentResolver;
-        }
-
-        public Integer getSafId() {
-            return safId;
         }
 
         public Uri getUri() {
@@ -83,14 +82,6 @@ public class FFmpegKitConfig {
 
         public ContentResolver getContentResolver() {
             return contentResolver;
-        }
-
-        public void setParcelFileDescriptor(final ParcelFileDescriptor parcelFileDescriptor) {
-            this.parcelFileDescriptor = parcelFileDescriptor;
-        }
-
-        public ParcelFileDescriptor getParcelFileDescriptor() {
-            return parcelFileDescriptor;
         }
     }
 
@@ -109,7 +100,11 @@ public class FFmpegKitConfig {
      */
     private static final AtomicInteger uniqueIdGenerator;
 
-    private static Level activeLogLevel;
+    /* Process-wide settings, sent to the worker with each execution */
+    private static volatile boolean redirectionEnabled;
+    private static volatile Level activeLogLevel;
+    private static final Map<String, String> environment;
+    private static final Set<Integer> ignoredSignals;
 
     /* Session history variables */
     private static int sessionHistorySize;
@@ -127,28 +122,18 @@ public class FFmpegKitConfig {
     private static FFprobeSessionCompleteCallback globalFFprobeSessionCompleteCallback;
     private static MediaInformationSessionCompleteCallback globalMediaInformationSessionCompleteCallback;
     private static final SparseArray<SAFProtocolUrl> safIdMap;
-    private static final SparseArray<SAFProtocolUrl> safFileDescriptorMap;
     private static LogRedirectionStrategy globalLogRedirectionStrategy;
 
     static {
 
         Exceptions.registerRootPackage("com.arthenica");
 
-        android.util.Log.i(FFmpegKitConfig.TAG, "Loading ffmpeg-kit.");
-
-        final boolean nativeFFmpegTriedAndFailed = NativeLoader.loadFFmpeg();
-
-        /* ALL FFMPEG-KIT LIBRARIES LOADED AT STARTUP */
-        Abi.class.getName();
-        FFmpegKit.class.getName();
-        FFprobeKit.class.getName();
-
-        NativeLoader.loadFFmpegKit(nativeFFmpegTriedAndFailed);
-
         uniqueIdGenerator = new AtomicInteger(1);
 
-        /* NATIVE LOG LEVEL IS RECEIVED ONLY ON STARTUP */
-        activeLogLevel = Level.from(NativeLoader.loadLogLevel());
+        redirectionEnabled = true;
+        activeLogLevel = Level.AV_LOG_INFO;
+        environment = new HashMap<>();
+        ignoredSignals = new HashSet<>();
 
         asyncConcurrencyLimit = 10;
         asyncExecutorService = Executors.newFixedThreadPool(asyncConcurrencyLimit);
@@ -165,16 +150,40 @@ public class FFmpegKitConfig {
         globalMediaInformationSessionCompleteCallback = null;
 
         safIdMap = new SparseArray<>();
-        safFileDescriptorMap = new SparseArray<>();
         globalLogRedirectionStrategy = LogRedirectionStrategy.PRINT_LOGS_WHEN_NO_CALLBACKS_DEFINED;
-
-        android.util.Log.i(FFmpegKitConfig.TAG, String.format("Loaded ffmpeg-kit-%s-%s-%s-%s.", NativeLoader.loadPackageName(), NativeLoader.loadAbi(), NativeLoader.loadVersion(), NativeLoader.loadBuildDate()));
     }
 
     /**
      * Default constructor hidden.
      */
     private FFmpegKitConfig() {
+    }
+
+    /**
+     * <p>Initializes FFmpegKit in the calling process with one worker process per two available
+     * processors, at least 1 and at most 8. See {@link #init(Context, int)}.
+     *
+     * @param context any context of the application
+     */
+    public static void init(final Context context) {
+        final int maxWorkers = Runtime.getRuntime().availableProcessors() / 2;
+        init(context, Math.max(1, Math.min(maxWorkers, FFmpegKitWorkers.SERVICES.length)));
+    }
+
+    /**
+     * <p>Initializes FFmpegKit in the calling process. Every process that uses FFmpegKit must call
+     * this once, before its first execution, for example from
+     * {@link android.app.Application#onCreate()}. Later calls have no effect.
+     *
+     * <p>Executions run in worker processes declared by the library, one execution per worker at
+     * a time. The native libraries are only loaded there. Workers start when they are first
+     * needed, so unused ones cost nothing.
+     *
+     * @param context    any context of the application
+     * @param maxWorkers number of worker processes this process uses at most, from 1 to 8
+     */
+    public static void init(final Context context, final int maxWorkers) {
+        FFmpegKitWorkers.init(context, maxWorkers);
     }
 
     /**
@@ -188,7 +197,7 @@ public class FFmpegKitConfig {
      * please use {@link #disableRedirection()} to disable it.
      */
     public static void enableRedirection() {
-        enableNativeRedirection();
+        redirectionEnabled = true;
     }
 
     /**
@@ -199,18 +208,18 @@ public class FFmpegKitConfig {
      * do not work.
      */
     public static void disableRedirection() {
-        disableNativeRedirection();
+        redirectionEnabled = false;
     }
 
     /**
-     * <p>Log redirection method called by the native library.
+     * <p>Dispatches a log line that a worker redirected.
      *
      * @param sessionId  id of the session that generated this log, 0 for logs that do not belong
      *                   to a specific session
      * @param levelValue log level as defined in {@link Level}
      * @param logMessage redirected log message data
      */
-    private static void log(final long sessionId, final int levelValue, final byte[] logMessage) {
+    static void log(final long sessionId, final int levelValue, final byte[] logMessage) {
         final Level level = Level.from(levelValue);
         final String text = new String(logMessage);
         final Log log = new Log(sessionId, level, text);
@@ -316,7 +325,7 @@ public class FFmpegKitConfig {
     }
 
     /**
-     * <p>Statistics redirection method called by the native library.
+     * <p>Dispatches statistics that a worker redirected.
      *
      * @param sessionId        id of the session that generated this statistics, 0 by default
      * @param videoFrameNumber frame number for videos
@@ -327,7 +336,7 @@ public class FFmpegKitConfig {
      * @param bitrate          output bit rate in kbits/s
      * @param speed            processing speed = processed duration / operation duration
      */
-    private static void statistics(final long sessionId, final int videoFrameNumber,
+    static void statistics(final long sessionId, final int videoFrameNumber,
                                    final float videoFps, final float videoQuality, final long size,
                                    final double time, final double bitrate, final double speed) {
         final Statistics statistics = new Statistics(sessionId, videoFrameNumber, videoFps, videoQuality, size, time, bitrate, speed);
@@ -365,7 +374,7 @@ public class FFmpegKitConfig {
      * @return zero on success, non-zero on error
      */
     public static int setFontconfigConfigurationPath(final String path) {
-        return setNativeEnvironmentVariable("FONTCONFIG_PATH", path);
+        return setEnvironmentVariable("FONTCONFIG_PATH", path);
     }
 
     /**
@@ -506,11 +515,11 @@ public class FFmpegKitConfig {
         // FIRST CLOSE OLD PIPES WITH THE SAME NAME
         closeFFmpegPipe(newFFmpegPipePath);
 
-        int rc = registerNewNativeFFmpegPipe(newFFmpegPipePath);
-        if (rc == 0) {
+        try {
+            Os.mkfifo(newFFmpegPipePath, OsConstants.S_IRWXU | OsConstants.S_IRWXG | OsConstants.S_IROTH);
             return newFFmpegPipePath;
-        } else {
-            android.util.Log.e(TAG, String.format("Failed to register new FFmpeg pipe %s. Operation failed with rc=%d.", newFFmpegPipePath, rc));
+        } catch (final ErrnoException e) {
+            android.util.Log.e(TAG, String.format("Failed to register new FFmpeg pipe %s.%s", newFFmpegPipePath, Exceptions.getStackTraceString(e)));
             return null;
         }
     }
@@ -553,7 +562,7 @@ public class FFmpegKitConfig {
      * @return the version of FFmpeg
      */
     public static String getFFmpegVersion() {
-        return getNativeFFmpegVersion();
+        return FFmpegKitWorkers.call(IFFmpegKitWorker::getFFmpegVersion);
     }
 
     /**
@@ -562,11 +571,7 @@ public class FFmpegKitConfig {
      * @return FFmpegKit version
      */
     public static String getVersion() {
-        if (isLTSBuild()) {
-            return String.format("%s-lts", getNativeVersion());
-        } else {
-            return getNativeVersion();
-        }
+        return FFmpegKitWorkers.call(IFFmpegKitWorker::getVersion);
     }
 
     /**
@@ -575,7 +580,7 @@ public class FFmpegKitConfig {
      * @return true/yes or false/no
      */
     public static boolean isLTSBuild() {
-        return AbiDetect.isNativeLTSBuild();
+        return FFmpegKitWorkers.call(IFFmpegKitWorker::isLTSBuild);
     }
 
     /**
@@ -584,7 +589,7 @@ public class FFmpegKitConfig {
      * @return FFmpegKit library build date
      */
     public static String getBuildDate() {
-        return getNativeBuildDate();
+        return FFmpegKitWorkers.call(IFFmpegKitWorker::getBuildDate);
     }
 
     /**
@@ -621,14 +626,17 @@ public class FFmpegKitConfig {
     }
 
     /**
-     * <p>Sets an environment variable.
+     * <p>Sets an environment variable for the following executions.
      *
      * @param variableName  environment variable name
      * @param variableValue environment variable value
-     * @return zero on success, non-zero on error
+     * @return zero
      */
     public static int setEnvironmentVariable(final String variableName, final String variableValue) {
-        return setNativeEnvironmentVariable(variableName, variableValue);
+        synchronized (environment) {
+            environment.put(variableName, variableValue);
+        }
+        return 0;
     }
 
     /**
@@ -638,7 +646,25 @@ public class FFmpegKitConfig {
      * @param signal signal to be ignored
      */
     public static void ignoreSignal(final Signal signal) {
-        ignoreNativeSignal(signal.getValue());
+        synchronized (ignoredSignals) {
+            ignoredSignals.add(signal.getValue());
+        }
+    }
+
+    static boolean isRedirectionEnabled() {
+        return redirectionEnabled;
+    }
+
+    static Map<String, String> getEnvironment() {
+        synchronized (environment) {
+            return new HashMap<>(environment);
+        }
+    }
+
+    static int[] getIgnoredSignals() {
+        synchronized (ignoredSignals) {
+            return ignoredSignals.stream().mapToInt(Integer::intValue).toArray();
+        }
     }
 
     /**
@@ -650,7 +676,7 @@ public class FFmpegKitConfig {
         ffmpegSession.startRunning();
 
         try {
-            final int returnCode = nativeFFmpegExecute(ffmpegSession.getSessionId(), ffmpegSession.getArguments());
+            final int returnCode = FFmpegKitWorkers.execute(false, ffmpegSession);
             ffmpegSession.complete(new ReturnCode(returnCode));
         } catch (final Exception e) {
             ffmpegSession.fail(e);
@@ -667,7 +693,7 @@ public class FFmpegKitConfig {
         ffprobeSession.startRunning();
 
         try {
-            final int returnCode = nativeFFprobeExecute(ffprobeSession.getSessionId(), ffprobeSession.getArguments());
+            final int returnCode = FFmpegKitWorkers.execute(true, ffprobeSession);
             ffprobeSession.complete(new ReturnCode(returnCode));
         } catch (final Exception e) {
             ffprobeSession.fail(e);
@@ -685,7 +711,7 @@ public class FFmpegKitConfig {
         mediaInformationSession.startRunning();
 
         try {
-            final int returnCodeValue = nativeFFprobeExecute(mediaInformationSession.getSessionId(), mediaInformationSession.getArguments());
+            final int returnCodeValue = FFmpegKitWorkers.execute(true, mediaInformationSession);
             final ReturnCode returnCode = new ReturnCode(returnCodeValue);
             mediaInformationSession.complete(returnCode);
             if (returnCode.isValueSuccess()) {
@@ -931,7 +957,6 @@ public class FFmpegKitConfig {
     public static void setLogLevel(final Level level) {
         if (level != null) {
             activeLogLevel = level;
-            setNativeLogLevel(level.getValue());
         }
     }
 
@@ -977,7 +1002,9 @@ public class FFmpegKitConfig {
         }
 
         final int safId = uniqueIdGenerator.getAndIncrement();
-        safIdMap.put(safId, new SAFProtocolUrl(safId, uri, openMode, context.getContentResolver()));
+        synchronized (safIdMap) {
+            safIdMap.put(safId, new SAFProtocolUrl(uri, openMode, context.getContentResolver()));
+        }
 
         return "saf:" + safId + "." + FFmpegKitConfig.extractExtensionFromSafDisplayName(displayName);
     }
@@ -1011,57 +1038,28 @@ public class FFmpegKitConfig {
     }
 
     /**
-     * Called from native library to open an SAF protocol url.
+     * Opens an SAF protocol url for a worker. Each url can be opened once.
      *
      * @param safId SAF id part of an SAF protocol url
-     * @return file descriptor created for this SAF id or 0 if an error occurs
+     * @return file descriptor created for this SAF id or null if an error occurs
      */
-    private static int safOpen(final int safId) {
+    static ParcelFileDescriptor safOpen(final int safId) {
+        final SAFProtocolUrl safUrl;
+        synchronized (safIdMap) {
+            safUrl = safIdMap.get(safId);
+            safIdMap.delete(safId);
+        }
+        if (safUrl == null) {
+            android.util.Log.e(TAG, String.format("SAF id %d not found.", safId));
+            return null;
+        }
+
         try {
-            SAFProtocolUrl safUrl = safIdMap.get(safId);
-            if (safUrl != null) {
-                final ParcelFileDescriptor parcelFileDescriptor = safUrl.getContentResolver().openFileDescriptor(safUrl.getUri(), safUrl.getOpenMode());
-                safUrl.setParcelFileDescriptor(parcelFileDescriptor);
-                final int fd = parcelFileDescriptor.getFd();
-                safFileDescriptorMap.put(fd, safUrl);
-                return fd;
-            } else {
-                android.util.Log.e(TAG, String.format("SAF id %d not found.", safId));
-            }
+            return safUrl.getContentResolver().openFileDescriptor(safUrl.getUri(), safUrl.getOpenMode());
         } catch (final Throwable t) {
             android.util.Log.e(TAG, String.format("Failed to open SAF id: %d.%s", safId, Exceptions.getStackTraceString(t)));
+            return null;
         }
-
-        return 0;
-    }
-
-    /**
-     * Called from native library to close a file descriptor created for a SAF protocol url.
-     *
-     * @param fileDescriptor file descriptor that belongs to a SAF protocol url
-     * @return 1 if the given file descriptor is closed successfully, 0 if an error occurs
-     */
-    private static int safClose(final int fileDescriptor) {
-        try {
-            final SAFProtocolUrl safProtocolUrl = safFileDescriptorMap.get(fileDescriptor);
-            if (safProtocolUrl != null) {
-                ParcelFileDescriptor parcelFileDescriptor = safProtocolUrl.getParcelFileDescriptor();
-                if (parcelFileDescriptor != null) {
-                    safFileDescriptorMap.delete(fileDescriptor);
-                    safIdMap.delete(safProtocolUrl.getSafId());
-                    parcelFileDescriptor.close();
-                    return 1;
-                } else {
-                    android.util.Log.e(TAG, String.format("ParcelFileDescriptor for SAF fd %d not found.", fileDescriptor));
-                }
-            } else {
-                android.util.Log.e(TAG, String.format("SAF fd %d not found.", fileDescriptor));
-            }
-        } catch (final Throwable t) {
-            android.util.Log.e(TAG, String.format("Failed to close SAF fd: %d.%s", fileDescriptor, Exceptions.getStackTraceString(t)));
-        }
-
-        return 0;
     }
 
     /**
@@ -1390,115 +1388,15 @@ public class FFmpegKitConfig {
     }
 
     /**
-     * <p>Enables redirection natively.
-     */
-    private static native void enableNativeRedirection();
-
-    /**
-     * <p>Disables redirection natively.
-     */
-    private static native void disableNativeRedirection();
-
-    /**
-     * Returns native log level.
-     *
-     * @return log level
-     */
-    static native int getNativeLogLevel();
-
-    /**
-     * Sets native log level
-     *
-     * @param level log level
-     */
-    private static native void setNativeLogLevel(int level);
-
-    /**
-     * <p>Returns FFmpeg version bundled within the library natively.
-     *
-     * @return FFmpeg version
-     */
-    private native static String getNativeFFmpegVersion();
-
-    /**
-     * <p>Returns FFmpegKit library version natively.
-     *
-     * @return FFmpegKit version
-     */
-    private native static String getNativeVersion();
-
-    /**
-     * <p>Synchronously executes FFmpeg natively.
+     * <p>Returns the number of logs and statistics of this session that are on their way to its
+     * callbacks, which is always 0. Workers deliver each log and statistics entry before they
+     * continue, and all of them before the execution completes.
      *
      * @param sessionId id of the session
-     * @param arguments FFmpeg command options/arguments as string array
-     * @return {@link ReturnCode#SUCCESS} on successful execution and {@link ReturnCode#CANCEL} on
-     * user cancel. Other non-zero values are returned on error. Use {@link ReturnCode} class to
-     * handle the value
+     * @return 0
      */
-    private native static int nativeFFmpegExecute(final long sessionId, final String[] arguments);
-
-    /**
-     * <p>Synchronously executes FFprobe natively.
-     *
-     * @param sessionId id of the session
-     * @param arguments FFprobe command options/arguments as string array
-     * @return {@link ReturnCode#SUCCESS} on successful execution and {@link ReturnCode#CANCEL} on
-     * user cancel. Other non-zero values are returned on error. Use {@link ReturnCode} class to
-     * handle the value
-     */
-    native static int nativeFFprobeExecute(final long sessionId, final String[] arguments);
-
-    /**
-     * <p>Cancels an ongoing FFmpeg operation natively. This method does not wait for termination
-     * to complete and returns immediately.
-     *
-     * @param sessionId id of the session
-     */
-    native static void nativeFFmpegCancel(final long sessionId);
-
-    /**
-     * <p>Returns the number of native messages that are not transmitted to the Java callbacks for
-     * this session natively.
-     *
-     * @param sessionId id of the session
-     * @return number of native messages that are not transmitted to the Java callbacks for
-     * this session natively
-     */
-    public native static int messagesInTransmit(final long sessionId);
-
-    /**
-     * <p>Creates a new named pipe to use in <code>FFmpeg</code> operations natively.
-     *
-     * <p>Please note that creator is responsible of closing created pipes.
-     *
-     * @param ffmpegPipePath full path of ffmpeg pipe
-     * @return zero on successful creation, non-zero on error
-     */
-    private native static int registerNewNativeFFmpegPipe(final String ffmpegPipePath);
-
-    /**
-     * <p>Returns FFmpegKit library build date natively.
-     *
-     * @return FFmpegKit library build date
-     */
-    private native static String getNativeBuildDate();
-
-    /**
-     * <p>Sets an environment variable natively.
-     *
-     * @param variableName  environment variable name
-     * @param variableValue environment variable value
-     * @return zero on success, non-zero on error
-     */
-    private native static int setNativeEnvironmentVariable(final String variableName, final String variableValue);
-
-    /**
-     * <p>Registers a new ignored signal natively. Ignored signals are not handled by
-     * <code>FFmpegKit</code> library.
-     *
-     * @param signum signal number
-     */
-    private native static void ignoreNativeSignal(final int signum);
+    public static int messagesInTransmit(final long sessionId) {
+        return 0;
+    }
 
 }

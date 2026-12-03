@@ -38,6 +38,7 @@
 struct CallbackData {
   int type;                 // 1 (log callback) or 2 (statistics callback)
   long sessionId;           // session identifier
+  long executionEpoch;      // epoch of the execution that was running when it was added
 
   int logLevel;             // log level
   AVBPrint logData;         // log data
@@ -72,8 +73,8 @@ struct CallbackData *callbackDataTail;
 /** Global reference to the virtual machine running */
 static JavaVM *globalVm;
 
-/** Global reference of Config class in Java */
-static jclass configClass;
+/** Global reference of the worker class in Java */
+static jclass workerClass;
 
 /** Global reference of log redirection method in Java */
 static jmethodID logMethod;
@@ -93,8 +94,8 @@ static jclass stringClass;
 /** Global reference of String constructor in Java */
 static jmethodID stringConstructor;
 
-/** Full name of the Config class */
-const char *configClassName = "com/arthenica/ffmpegkit/FFmpegKitConfig";
+/** Full name of the worker class */
+const char *workerClassName = "com/arthenica/ffmpegkit/FFmpegKitWorker";
 
 /** Full name of String class */
 const char *stringClassName = "java/lang/String";
@@ -109,6 +110,9 @@ volatile int handleSIGPIPE = 1;
 /** Holds the id of the current session */
 __thread long globalSessionId = 0;
 
+/** Incremented for each execution, so that messages left over from earlier executions can be told apart */
+static atomic_long executionEpoch = 0;
+
 /** Holds the default log level */
 int configuredLogLevel = AV_LOG_INFO;
 
@@ -117,22 +121,21 @@ static pthread_mutex_t executionMutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t executionCondition = PTHREAD_COND_INITIALIZER;
 static int executionRunning = 0;
 
-/** Prototypes of native functions defined by Config class. */
-JNINativeMethod configMethods[] = {
-    {"enableNativeRedirection", "()V", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitConfig_enableNativeRedirection},
-    {"disableNativeRedirection", "()V", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitConfig_disableNativeRedirection},
-    {"setNativeLogLevel", "(I)V", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitConfig_setNativeLogLevel},
-    {"getNativeLogLevel", "()I", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitConfig_getNativeLogLevel},
-    {"getNativeFFmpegVersion", "()Ljava/lang/String;", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitConfig_getNativeFFmpegVersion},
-    {"getNativeVersion", "()Ljava/lang/String;", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitConfig_getNativeVersion},
-    {"nativeFFmpegExecute", "(J[Ljava/lang/String;)I", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitConfig_nativeFFmpegExecute},
-    {"nativeFFmpegCancel", "(J)V", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitConfig_nativeFFmpegCancel},
-    {"nativeFFprobeExecute", "(J[Ljava/lang/String;)I", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitConfig_nativeFFprobeExecute},
-    {"registerNewNativeFFmpegPipe", "(Ljava/lang/String;)I", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitConfig_registerNewNativeFFmpegPipe},
-    {"getNativeBuildDate", "()Ljava/lang/String;", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitConfig_getNativeBuildDate},
-    {"setNativeEnvironmentVariable", "(Ljava/lang/String;Ljava/lang/String;)I", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitConfig_setNativeEnvironmentVariable},
-    {"ignoreNativeSignal", "(I)V", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitConfig_ignoreNativeSignal},
-    {"messagesInTransmit", "(J)I", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitConfig_messagesInTransmit}
+/** Prototypes of native functions defined by the worker class. */
+JNINativeMethod workerMethods[] = {
+    {"enableNativeRedirection", "()V", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_enableNativeRedirection},
+    {"disableNativeRedirection", "()V", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_disableNativeRedirection},
+    {"setNativeLogLevel", "(I)V", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_setNativeLogLevel},
+    {"getNativeFFmpegVersion", "()Ljava/lang/String;", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_getNativeFFmpegVersion},
+    {"getNativeVersion", "()Ljava/lang/String;", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_getNativeVersion},
+    {"nativeFFmpegExecute", "(J[Ljava/lang/String;)I", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeFFmpegExecute},
+    {"nativeFFmpegCancel", "(J)V", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeFFmpegCancel},
+    {"nativeAddSession", "(J)J", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeAddSession},
+    {"nativeFFprobeExecute", "(J[Ljava/lang/String;)I", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeFFprobeExecute},
+    {"getNativeBuildDate", "()Ljava/lang/String;", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_getNativeBuildDate},
+    {"setNativeEnvironmentVariable", "(Ljava/lang/String;Ljava/lang/String;)I", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_setNativeEnvironmentVariable},
+    {"ignoreNativeSignal", "(I)V", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_ignoreNativeSignal},
+    {"messagesInTransmit", "(J)I", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_messagesInTransmit}
 };
 
 /** Forward declaration for function defined in fftools_ffmpeg.c */
@@ -287,6 +290,7 @@ void logCallbackDataAdd(int level, AVBPrint *data) {
     struct CallbackData *newData = (struct CallbackData*)av_malloc(sizeof(struct CallbackData));
     newData->type = LogType;
     newData->sessionId = globalSessionId;
+    newData->executionEpoch = atomic_load(&executionEpoch);
     newData->logLevel = level;
     av_bprint_init(&newData->logData, 0, AV_BPRINT_SIZE_UNLIMITED);
     av_bprintf(&newData->logData, "%s", data->str);
@@ -326,6 +330,7 @@ void statisticsCallbackDataAdd(int frameNumber, float fps, float quality, int64_
     struct CallbackData *newData = (struct CallbackData*)av_malloc(sizeof(struct CallbackData));
     newData->type = StatisticsType;
     newData->sessionId = globalSessionId;
+    newData->executionEpoch = atomic_load(&executionEpoch);
     newData->statisticsFrameNumber = frameNumber;
     newData->statisticsFps = fps;
     newData->statisticsQuality = quality;
@@ -555,12 +560,12 @@ void *callbackThreadFunction() {
     jint getEnvRc = (*globalVm)->GetEnv(globalVm, (void**) &env, JNI_VERSION_1_6);
     if (getEnvRc != JNI_OK) {
         if (getEnvRc != JNI_EDETACHED) {
-            LOGE("Callback thread failed to GetEnv for class %s with rc %d.\n", configClassName, getEnvRc);
+            LOGE("Callback thread failed to GetEnv for class %s with rc %d.\n", workerClassName, getEnvRc);
             return NULL;
         }
 
         if ((*globalVm)->AttachCurrentThread(globalVm, &env, NULL) != 0) {
-            LOGE("Callback thread failed to AttachCurrentThread for class %s.\n", configClassName);
+            LOGE("Callback thread failed to AttachCurrentThread for class %s.\n", workerClassName);
             return NULL;
         }
     }
@@ -579,7 +584,7 @@ void *callbackThreadFunction() {
 
                 jbyteArray byteArray = (jbyteArray) (*env)->NewByteArray(env, size);
                 (*env)->SetByteArrayRegion(env, byteArray, 0, size, callbackData->logData.str);
-                (*env)->CallStaticVoidMethod(env, configClass, logMethod, (jlong) callbackData->sessionId, callbackData->logLevel, byteArray);
+                (*env)->CallStaticVoidMethod(env, workerClass, logMethod, (jlong) callbackData->executionEpoch, callbackData->logLevel, byteArray);
                 (*env)->DeleteLocalRef(env, byteArray);
 
                 // CLEAN LOG DATA
@@ -589,8 +594,8 @@ void *callbackThreadFunction() {
 
                 // STATISTICS CALLBACK
 
-                (*env)->CallStaticVoidMethod(env, configClass, statisticsMethod,
-                    (jlong) callbackData->sessionId, callbackData->statisticsFrameNumber,
+                (*env)->CallStaticVoidMethod(env, workerClass, statisticsMethod,
+                    (jlong) callbackData->executionEpoch, callbackData->statisticsFrameNumber,
                     callbackData->statisticsFps, callbackData->statisticsQuality,
                     callbackData->statisticsSize, callbackData->statisticsTime,
                     callbackData->statisticsBitrate, callbackData->statisticsSpeed);
@@ -621,7 +626,7 @@ void *callbackThreadFunction() {
 int saf_open(int safId) {
     JNIEnv *env = NULL;
     (*globalVm)->GetEnv(globalVm, (void**) &env, JNI_VERSION_1_6);
-    return (*env)->CallStaticIntMethod(env, configClass, safOpenMethod, safId);
+    return (*env)->CallStaticIntMethod(env, workerClass, safOpenMethod, safId);
 }
 
 /**
@@ -630,7 +635,7 @@ int saf_open(int safId) {
 int saf_close(int fd) {
     JNIEnv *env = NULL;
     (*globalVm)->GetEnv(globalVm, (void**) &env, JNI_VERSION_1_6);
-    return (*env)->CallStaticIntMethod(env, configClass, safCloseMethod, fd);
+    return (*env)->CallStaticIntMethod(env, workerClass, safCloseMethod, fd);
 }
 
 /**
@@ -667,18 +672,18 @@ static void enableNativeRedirection() {
 jint JNI_OnLoad(JavaVM *vm, void *reserved) {
     JNIEnv *env;
     if ((*vm)->GetEnv(vm, (void**)(&env), JNI_VERSION_1_6) != JNI_OK) {
-        LOGE("OnLoad failed to GetEnv for class %s.\n", configClassName);
+        LOGE("OnLoad failed to GetEnv for class %s.\n", workerClassName);
         return JNI_FALSE;
     }
 
-    jclass localConfigClass = (*env)->FindClass(env, configClassName);
-    if (localConfigClass == NULL) {
-        LOGE("OnLoad failed to FindClass %s.\n", configClassName);
+    jclass localWorkerClass = (*env)->FindClass(env, workerClassName);
+    if (localWorkerClass == NULL) {
+        LOGE("OnLoad failed to FindClass %s.\n", workerClassName);
         return JNI_FALSE;
     }
 
-    if ((*env)->RegisterNatives(env, localConfigClass, configMethods, 14) < 0) {
-        LOGE("OnLoad failed to RegisterNatives for class %s.\n", configClassName);
+    if ((*env)->RegisterNatives(env, localWorkerClass, workerMethods, 13) < 0) {
+        LOGE("OnLoad failed to RegisterNatives for class %s.\n", workerClassName);
         return JNI_FALSE;
     }
 
@@ -690,25 +695,25 @@ jint JNI_OnLoad(JavaVM *vm, void *reserved) {
 
     (*env)->GetJavaVM(env, &globalVm);
 
-    logMethod = (*env)->GetStaticMethodID(env, localConfigClass, "log", "(JI[B)V");
+    logMethod = (*env)->GetStaticMethodID(env, localWorkerClass, "log", "(JI[B)V");
     if (logMethod == NULL) {
         LOGE("OnLoad thread failed to GetStaticMethodID for %s.\n", "log");
         return JNI_FALSE;
     }
 
-    statisticsMethod = (*env)->GetStaticMethodID(env, localConfigClass, "statistics", "(JIFFJDDD)V");
+    statisticsMethod = (*env)->GetStaticMethodID(env, localWorkerClass, "statistics", "(JIFFJDDD)V");
     if (statisticsMethod == NULL) {
         LOGE("OnLoad thread failed to GetStaticMethodID for %s.\n", "statistics");
         return JNI_FALSE;
     }
 
-    safOpenMethod = (*env)->GetStaticMethodID(env, localConfigClass, "safOpen", "(I)I");
+    safOpenMethod = (*env)->GetStaticMethodID(env, localWorkerClass, "safOpen", "(I)I");
     if (safOpenMethod == NULL) {
         LOGE("OnLoad thread failed to GetStaticMethodID for %s.\n", "safOpen");
         return JNI_FALSE;
     }
 
-    safCloseMethod = (*env)->GetStaticMethodID(env, localConfigClass, "safClose", "(I)I");
+    safCloseMethod = (*env)->GetStaticMethodID(env, localWorkerClass, "safClose", "(I)I");
     if (safCloseMethod == NULL) {
         LOGE("OnLoad thread failed to GetStaticMethodID for %s.\n", "safClose");
         return JNI_FALSE;
@@ -722,7 +727,7 @@ jint JNI_OnLoad(JavaVM *vm, void *reserved) {
 
     av_jni_set_java_vm(vm, NULL);
 
-    configClass = (jclass) ((*env)->NewGlobalRef(env, localConfigClass));
+    workerClass = (jclass) ((*env)->NewGlobalRef(env, localWorkerClass));
     stringClass = (jclass) ((*env)->NewGlobalRef(env, localStringClass));
 
     callbackDataHead = NULL;
@@ -753,18 +758,8 @@ jint JNI_OnLoad(JavaVM *vm, void *reserved) {
  * @param object reference to the class on which this method is invoked
  * @param level log level
  */
-JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_setNativeLogLevel(JNIEnv *env, jclass object, jint level) {
+JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_setNativeLogLevel(JNIEnv *env, jclass object, jint level) {
     configuredLogLevel = level;
-}
-
-/**
- * Returns current log level.
- *
- * @param env pointer to native method interface
- * @param object reference to the class on which this method is invoked
- */
-JNIEXPORT jint JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_getNativeLogLevel(JNIEnv *env, jclass object) {
-    return configuredLogLevel;
 }
 
 /**
@@ -773,7 +768,7 @@ JNIEXPORT jint JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_getNativeLog
  * @param env pointer to native method interface
  * @param object reference to the class on which this method is invoked
  */
-JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_enableNativeRedirection(JNIEnv *env, jclass object) {
+JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_enableNativeRedirection(JNIEnv *env, jclass object) {
     enableNativeRedirection();
 }
 
@@ -783,7 +778,7 @@ JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_enableNative
  * @param env pointer to native method interface
  * @param object reference to the class on which this method is invoked
  */
-JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_disableNativeRedirection(JNIEnv *env, jclass object) {
+JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_disableNativeRedirection(JNIEnv *env, jclass object) {
 
     mutexLock();
 
@@ -808,7 +803,7 @@ JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_disableNativ
  * @param object reference to the class on which this method is invoked
  * @return FFmpeg version string
  */
-JNIEXPORT jstring JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_getNativeFFmpegVersion(JNIEnv *env, jclass object) {
+JNIEXPORT jstring JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_getNativeFFmpegVersion(JNIEnv *env, jclass object) {
     return (*env)->NewStringUTF(env, FFMPEG_VERSION);
 }
 
@@ -819,7 +814,7 @@ JNIEXPORT jstring JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_getNative
  * @param object reference to the class on which this method is invoked
  * @return FFmpegKit version string
  */
-JNIEXPORT jstring JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_getNativeVersion(JNIEnv *env, jclass object) {
+JNIEXPORT jstring JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_getNativeVersion(JNIEnv *env, jclass object) {
     return (*env)->NewStringUTF(env, FFMPEG_KIT_VERSION);
 }
 
@@ -832,7 +827,7 @@ JNIEXPORT jstring JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_getNative
  * @param stringArray reference to the object holding FFmpeg command arguments
  * @return zero on successful execution, non-zero on error
  */
-JNIEXPORT jint JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_nativeFFmpegExecute(JNIEnv *env, jclass object, jlong id, jobjectArray stringArray) {
+JNIEXPORT jint JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeFFmpegExecute(JNIEnv *env, jclass object, jlong id, jobjectArray stringArray) {
     jstring *tempArray = NULL;
     int argumentCount = 1;
     char **argv = NULL;
@@ -862,10 +857,7 @@ JNIEXPORT jint JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_nativeFFmpeg
         }
     }
 
-    // REGISTER THE ID BEFORE STARTING THE SESSION
     globalSessionId = (long) id;
-    addSession((long) id);
-
     resetMessagesInTransmit(globalSessionId);
 
     // RUN
@@ -899,23 +891,23 @@ JNIEXPORT jint JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_nativeFFmpeg
  * @param object reference to the class on which this method is invoked
  * @param id session id
  */
-JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_nativeFFmpegCancel(JNIEnv *env, jclass object, jlong id) {
+JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeFFmpegCancel(JNIEnv *env, jclass object, jlong id) {
     cancel_operation(id);
     executionWakeUp();
 }
 
 /**
- * Creates natively a new named pipe to use in FFmpeg operations.
+ * Registers a session before its execution starts, which clears an earlier cancel request for
+ * the same id. A cancel request made afterwards stops the execution.
  *
  * @param env pointer to native method interface
  * @param object reference to the class on which this method is invoked
- * @param ffmpegPipePath full path of ffmpeg pipe
- * @return zero on successful creation, non-zero on error
+ * @param id session id
+ * @return epoch of the new execution, which its log and statistics messages carry
  */
-JNIEXPORT int JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_registerNewNativeFFmpegPipe(JNIEnv *env, jclass object, jstring ffmpegPipePath) {
-    const char *ffmpegPipePathString = (*env)->GetStringUTFChars(env, ffmpegPipePath, 0);
-
-    return mkfifo(ffmpegPipePathString, S_IRWXU | S_IRWXG | S_IROTH);
+JNIEXPORT jlong JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_nativeAddSession(JNIEnv *env, jclass object, jlong id) {
+    addSession((long) id);
+    return (jlong) (atomic_fetch_add(&executionEpoch, 1) + 1);
 }
 
 /**
@@ -925,7 +917,7 @@ JNIEXPORT int JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_registerNewNa
  * @param object reference to the class on which this method is invoked
  * @return FFmpegKit library build date
  */
-JNIEXPORT jstring JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_getNativeBuildDate(JNIEnv *env, jclass object) {
+JNIEXPORT jstring JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_getNativeBuildDate(JNIEnv *env, jclass object) {
     char buildDate[10];
     sprintf(buildDate, "%d", FFMPEG_KIT_BUILD_DATE);
     return (*env)->NewStringUTF(env, buildDate);
@@ -940,7 +932,7 @@ JNIEXPORT jstring JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_getNative
  * @param variableValue environment variable value
  * @return zero on success, non-zero on error
  */
-JNIEXPORT int JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_setNativeEnvironmentVariable(JNIEnv *env, jclass object, jstring variableName, jstring variableValue) {
+JNIEXPORT int JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_setNativeEnvironmentVariable(JNIEnv *env, jclass object, jstring variableName, jstring variableValue) {
     const char *variableNameString = (*env)->GetStringUTFChars(env, variableName, 0);
     const char *variableValueString = (*env)->GetStringUTFChars(env, variableValue, 0);
 
@@ -958,7 +950,7 @@ JNIEXPORT int JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_setNativeEnvi
  * @param object reference to the class on which this method is invoked
  * @param signum signal number
  */
-JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_ignoreNativeSignal(JNIEnv *env, jclass object, jint signum) {
+JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_ignoreNativeSignal(JNIEnv *env, jclass object, jint signum) {
     if (signum == SIGQUIT) {
         handleSIGQUIT = 0;
     } else if (signum == SIGINT) {
@@ -980,6 +972,6 @@ JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_ignoreNative
  * @param object reference to the class on which this method is invoked
  * @param id session id
  */
-JNIEXPORT int JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitConfig_messagesInTransmit(JNIEnv *env, jclass object, jlong id) {
+JNIEXPORT int JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_messagesInTransmit(JNIEnv *env, jclass object, jlong id) {
     return atomic_load(&sessionInTransitMessageCountMap[id % SESSION_MAP_SIZE]);
 }
