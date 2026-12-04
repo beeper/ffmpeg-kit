@@ -284,7 +284,7 @@ All libraries created by `android.sh` can be found under the `prebuilt` director
 
 11. Enable global callbacks.
 
-    - Session type specific Complete Callbacks, called when an async session has been completed
+    - Session type specific Complete Callbacks, called when any session of that type has been completed, sync or async
 
         ```java
         FFmpegKitConfig.enableFFmpegSessionCompleteCallback(new FFmpegSessionCompleteCallback() {
