@@ -87,6 +87,13 @@ All libraries created by `android.sh` can be found under the `prebuilt` director
    at least 1 and at most 8. Further executions, sync and async, wait in one queue in the order they were
    started.
 
+   Workers are isolated processes: they have none of the app's permissions and can't access its files.
+   Your `Application.onCreate()` also runs in them, so skip app initialization there. Workers open files
+   through the process that started the execution, which only opens absolute paths from the execution's
+   arguments: FFmpeg `-i` inputs and all FFprobe inputs for reading, other FFmpeg paths for reading and
+   writing. An image sequence input such as `%05d.png` also allows the files that match it. Other paths
+   are refused with a log line.
+
     ```java
     FFmpegKitConfig.init(context);
     ```

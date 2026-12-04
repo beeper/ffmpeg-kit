@@ -398,9 +398,10 @@ git checkout libavutil 1>>"${BASEDIR}"/build.log 2>&1
 
 # Enable ffmpeg-kit protocols
 if [[ ${NO_FFMPEG_KIT_PROTOCOLS} == "1" ]]; then
-  ${SED_INLINE} "s| av_set_saf|//av_set_saf|g" "${BASEDIR}"/android/ffmpeg-kit-android-lib/src/main/cpp/ffmpegkit.c 1>>"${BASEDIR}"/build.log 2>&1
+  ${SED_INLINE} "s| av_set_saf|//av_set_saf|g;s| av_set_file|//av_set_file|g" "${BASEDIR}"/android/ffmpeg-kit-android-lib/src/main/cpp/ffmpegkit.c 1>>"${BASEDIR}"/build.log 2>&1
   echo -e "\nINFO: Disabled custom ffmpeg-kit protocols\n" 1>>"${BASEDIR}"/build.log 2>&1
 else
+  git apply ../../tools/protocols/libavformat_file.patch 1>>"${BASEDIR}"/build.log 2>&1 || return 1
   cat ../../tools/protocols/libavformat_file.c >> libavformat/file.c
   cat ../../tools/protocols/libavutil_file.h >> libavutil/file.h
   cat ../../tools/protocols/libavutil_file.c >> libavutil/file.c
@@ -425,7 +426,7 @@ CUSTOM_DECODERS=(
 )
 CUSTOM_ENCODERS=(
   aac libopus libmp3lame
-  h264_mediacodec libopenh264 libvpx_vp9 libtheora
+  libopenh264 libvpx_vp9 libtheora
   libwebp_anim libwebp png apng gif mjpeg rawvideo
   movtext
 )
