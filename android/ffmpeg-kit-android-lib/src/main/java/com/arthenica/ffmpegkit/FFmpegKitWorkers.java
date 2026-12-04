@@ -24,6 +24,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.content.pm.PackageManager;
+import android.os.Binder;
 import android.os.Build;
 import android.os.DeadObjectException;
 import android.os.IBinder;
@@ -31,7 +32,14 @@ import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.os.RemoteException;
 import android.os.SystemClock;
+import android.system.ErrnoException;
+import android.system.Os;
+import android.system.OsConstants;
 
+import java.io.FileDescriptor;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -123,12 +131,17 @@ final class FFmpegKitWorkers {
 
     /**
      * An execution of this process. Its worker reports logs and statistics to it and opens SAF
-     * urls through it.
+     * urls and files through it.
      */
     private static final class Execution extends IFFmpegKitExecution.Stub {
+        private static final int AVIO_FLAG_READ = 1;
+        private static final int AVIO_FLAG_WRITE = 2;
+
         final AbstractSession session;
         final long sessionId;
         final Completion completion;
+        final FileAllowlist files;
+        final List<Thread> fifoCopies = new ArrayList<>();
         Worker worker;
         IFFmpegKitWorker dispatchedTo;
         boolean completed;
@@ -137,6 +150,7 @@ final class FFmpegKitWorkers {
             this.session = session;
             this.sessionId = session.getSessionId();
             this.completion = completion;
+            this.files = new FileAllowlist(session.getArguments(), !session.isFFmpeg());
         }
 
         void complete(final int returnCode, final Exception failure) {
@@ -164,7 +178,112 @@ final class FFmpegKitWorkers {
 
         @Override
         public ParcelFileDescriptor safOpen(final int safId) {
-            return FFmpegKitConfig.safOpen(safId);
+            // Content providers of this process would otherwise check the worker's isolated uid
+            final long identity = Binder.clearCallingIdentity();
+            try {
+                return FFmpegKitConfig.safOpen(safId);
+            } finally {
+                Binder.restoreCallingIdentity(identity);
+            }
+        }
+
+        @Override
+        public ParcelFileDescriptor openFile(final String path, final int flags, final int[] errno) {
+            final boolean write = (flags & OsConstants.O_ACCMODE) != OsConstants.O_RDONLY || (flags & (OsConstants.O_CREAT | OsConstants.O_TRUNC)) != 0;
+            if (!files.allows(path, write)) {
+                android.util.Log.w(FFmpegKitConfig.TAG, String.format("Session %d: refused to open %s for %s.", sessionId, path, write ? "writing" : "reading"));
+                errno[0] = OsConstants.EACCES;
+                return null;
+            }
+            try {
+                final FileDescriptor descriptor = Os.open(path, flags | OsConstants.O_CLOEXEC, 0666);
+                try {
+                    if (write && OsConstants.S_ISFIFO(Os.fstat(descriptor).st_mode)) {
+                        return pipeToFifo(descriptor);
+                    }
+                    return ParcelFileDescriptor.dup(descriptor);
+                } finally {
+                    Os.close(descriptor);
+                }
+            } catch (final ErrnoException e) {
+                errno[0] = e.errno;
+            } catch (final IOException e) {
+                errno[0] = OsConstants.EIO;
+            }
+            return null;
+        }
+
+        @Override
+        public int checkFile(final String path, final int mask) {
+            if (!files.allows(path, false)) {
+                android.util.Log.w(FFmpegKitConfig.TAG, String.format("Session %d: refused to check %s.", sessionId, path));
+                return -OsConstants.EACCES;
+            }
+            try {
+                Os.access(path, OsConstants.F_OK);
+            } catch (final ErrnoException e) {
+                return -e.errno;
+            }
+            int accessible = 0;
+            if ((mask & AVIO_FLAG_READ) != 0 && isAccessible(path, OsConstants.R_OK)) {
+                accessible |= AVIO_FLAG_READ;
+            }
+            if ((mask & AVIO_FLAG_WRITE) != 0 && files.allows(path, true) && isAccessible(path, OsConstants.W_OK)) {
+                accessible |= AVIO_FLAG_WRITE;
+            }
+            return accessible;
+        }
+
+        /**
+         * Returns an anonymous pipe whose data a thread copies to the given named pipe. Isolated
+         * processes may not write to the app's named pipes, but they may write to its anonymous pipes.
+         */
+        private ParcelFileDescriptor pipeToFifo(final FileDescriptor fifo) throws IOException {
+            final ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
+            final ParcelFileDescriptor fifoDescriptor = ParcelFileDescriptor.dup(fifo);
+            final Thread thread = new Thread(() -> {
+                try (InputStream input = new ParcelFileDescriptor.AutoCloseInputStream(pipe[0]);
+                     OutputStream output = new ParcelFileDescriptor.AutoCloseOutputStream(fifoDescriptor)) {
+                    final byte[] buffer = new byte[64 * 1024];
+                    int read;
+                    while ((read = input.read(buffer)) != -1) {
+                        output.write(buffer, 0, read);
+                    }
+                } catch (final IOException e) {
+                    android.util.Log.w(FFmpegKitConfig.TAG, String.format("Session %d: failed to copy to a named pipe.", sessionId), e);
+                }
+            }, "ffmpeg-kit-fifo");
+            thread.setDaemon(true);
+            synchronized (fifoCopies) {
+                fifoCopies.add(thread);
+            }
+            thread.start();
+            return pipe[1];
+        }
+
+        /**
+         * Waits until the data the worker wrote to named pipes is copied, so that their readers
+         * have all of it once the execution completes.
+         */
+        void awaitFifoCopies() {
+            final List<Thread> threads;
+            synchronized (fifoCopies) {
+                threads = new ArrayList<>(fifoCopies);
+            }
+            for (final Thread thread : threads) {
+                try {
+                    thread.join();
+                } catch (final InterruptedException ignored) {
+                }
+            }
+        }
+
+        private static boolean isAccessible(final String path, final int mode) {
+            try {
+                return Os.access(path, mode);
+            } catch (final ErrnoException e) {
+                return false;
+            }
         }
 
         @Override
@@ -272,6 +391,7 @@ final class FFmpegKitWorkers {
                     }
                 }
             }
+            execution.awaitFifoCopies();
             execution.complete(returnCode, failure);
         }
     }

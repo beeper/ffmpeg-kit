@@ -36,6 +36,18 @@ interface IFFmpegKitExecution {
     ParcelFileDescriptor safOpen(int safId);
 
     /**
+     * Opens a file for FFmpeg's file protocol, with open() flags. Only paths from the execution's
+     * arguments can be opened. Returns null on failure, with the errno in <code>errno[0]</code>.
+     */
+    ParcelFileDescriptor openFile(String path, int flags, out int[] errno);
+
+    /**
+     * Checks a file for FFmpeg's file protocol. Returns the accessible AVIO_FLAG_* bits of
+     * <code>mask</code>, or a negative errno.
+     */
+    int checkFile(String path, int mask);
+
+    /**
      * Whether the caller cancelled the execution, so that a cancel the worker missed still counts.
      */
     boolean isCancelled();

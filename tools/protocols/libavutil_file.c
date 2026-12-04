@@ -19,6 +19,8 @@
 
 static saf_open_function _saf_open_function = NULL;
 static saf_close_function _saf_close_function = NULL;
+static file_open_function _file_open_function = NULL;
+static file_check_function _file_check_function = NULL;
 
 saf_open_function av_get_saf_open() {
     return _saf_open_function;
@@ -34,4 +36,20 @@ void av_set_saf_open(saf_open_function open_function) {
 
 void av_set_saf_close(saf_close_function close_function) {
     _saf_close_function = close_function;
+}
+
+file_open_function av_get_file_open() {
+    return _file_open_function;
+}
+
+file_check_function av_get_file_check() {
+    return _file_check_function;
+}
+
+void av_set_file_open(file_open_function open_function) {
+    _file_open_function = open_function;
+}
+
+void av_set_file_check(file_check_function check_function) {
+    _file_check_function = check_function;
 }
