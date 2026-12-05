@@ -51,6 +51,7 @@ x86-64-mac-catalyst)
   ;;
 *)
   git checkout build/make/configure.sh 1>>"${BASEDIR}"/build.log 2>&1
+  export CFLAGS="${CFLAGS} -Wno-overriding-option"
   ;;
 esac
 
