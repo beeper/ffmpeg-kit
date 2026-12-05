@@ -50,7 +50,7 @@ x86-64-mac-catalyst)
   overwrite_file "${BASEDIR}"/tools/patch/make/libvpx/configure.x86_64_mac_catalyst.sh "${BASEDIR}"/src/"${LIB_NAME}"/build/make/configure.sh || return 1
   ;;
 *)
-  overwrite_file "${BASEDIR}"/tools/patch/make/libvpx/configure.sh "${BASEDIR}"/src/"${LIB_NAME}"/build/make/configure.sh || return 1
+  git checkout build/make/configure.sh 1>>"${BASEDIR}"/build.log 2>&1
   ;;
 esac
 
