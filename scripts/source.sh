@@ -23,7 +23,7 @@ get_library_source() {
     ;;
   dav1d)
     SOURCE_REPO_URL="https://github.com/arthenica/dav1d"
-    SOURCE_ID="1.5.1"
+    SOURCE_ID="1.5.5"
     SOURCE_TYPE="TAG"
     ;;
   expat)
@@ -32,8 +32,8 @@ get_library_source() {
     SOURCE_TYPE="TAG"
     ;;
   ffmpeg)
-    SOURCE_REPO_URL="https://github.com/arthenica/FFmpeg"
-    SOURCE_ID="n6.1.2"
+    SOURCE_REPO_URL="https://github.com/FFmpeg/FFmpeg"
+    SOURCE_ID="n6.1.7"
     SOURCE_TYPE="TAG"
     ;;
   fontconfig)
@@ -153,7 +153,7 @@ get_library_source() {
     ;;
   libvpx)
     SOURCE_REPO_URL="https://github.com/arthenica/libvpx"
-    SOURCE_ID="v1.15.1"
+    SOURCE_ID="v1.17.0"
     SOURCE_TYPE="TAG"
     ;;
   libwebp)
@@ -188,7 +188,7 @@ get_library_source() {
     ;;
   opus)
     SOURCE_REPO_URL="https://github.com/arthenica/opus"
-    SOURCE_ID="v1.5.2"
+    SOURCE_ID="v1.6.1"
     SOURCE_TYPE="TAG"
     ;;
   rubberband)
