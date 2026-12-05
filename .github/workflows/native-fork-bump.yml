@@ -176,6 +176,16 @@ jobs:
           done
           git push --atomic origin "${refspecs[@]}"
 
+      - name: open a draft pull request in this fork
+        id: pr
+        env:
+          SUMMARY: ${{ steps.apply.outputs.summary }}
+        run: |
+          echo "$SUMMARY. The build is running: $RUN_URL" > "$RUNNER_TEMP/pr-body.md"
+          url=$(gh pr create --draft --repo "$GITHUB_REPOSITORY" --base "$BASE" --head "$BRANCH" --title "Bump $NAME to $LATEST" --body-file "$RUNNER_TEMP/pr-body.md")
+          echo "pr_url=$url" >> "$GITHUB_OUTPUT"
+          echo "Opened $url" >> "$GITHUB_STEP_SUMMARY"
+
       - name: build without publishing
         id: build
         working-directory: base
@@ -219,11 +229,12 @@ jobs:
           } > "$RUNNER_TEMP/size.md"
           cat "$RUNNER_TEMP/size.md" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: open the pull request in this fork
+      - name: mark the pull request ready
         env:
           SUMMARY: ${{ steps.apply.outputs.summary }}
           COMPARE_URL: ${{ steps.apply.outputs.compare_url }}
           BUILD_URL: ${{ steps.build.outputs.build_url }}
+          PR_URL: ${{ steps.pr.outputs.pr_url }}
         run: |
           {
             echo "$SUMMARY."
@@ -235,8 +246,14 @@ jobs:
             echo
             echo "Merge with a merge commit, not a squash: git needs it to know the vendor/fftools import is already merged. The next scheduled run publishes the merged version and opens the app pull request."
           } > "$RUNNER_TEMP/pr-body.md"
-          url=$(gh pr create --repo "$GITHUB_REPOSITORY" --base "$BASE" --head "$BRANCH" --title "Bump $NAME to $LATEST" --body-file "$RUNNER_TEMP/pr-body.md")
-          echo "Opened $url" >> "$GITHUB_STEP_SUMMARY"
+          gh pr edit "$PR_URL" --body-file "$RUNNER_TEMP/pr-body.md"
+          gh pr ready "$PR_URL"
+
+      - name: say on the pull request that the bump stopped
+        if: failure() && steps.pr.outputs.pr_url != ''
+        env:
+          PR_URL: ${{ steps.pr.outputs.pr_url }}
+        run: gh pr comment "$PR_URL" --body "The bump stopped before it finished, so this stays a draft. See $RUN_URL."
 
   find-release:
     if: inputs.release
@@ -245,6 +262,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+      packages: read
     outputs:
       release_tag: ${{ steps.find.outputs.release_tag }}
       release_version: ${{ steps.find.outputs.release_version }}
@@ -265,7 +283,7 @@ jobs:
           path: hooks
           persist-credentials: false
 
-      - name: find the oldest merged bump without a release tag
+      - name: find the oldest merged bump that is not published
         id: find
         working-directory: base
         env:
@@ -279,15 +297,19 @@ jobs:
             git checkout -q --detach "$sha"
             : > "$BUMP_OUTPUT"
             bash "$HOOKS/release.sh"
-            tag=$(sed -n 's/^release_tag=//p' "$BUMP_OUTPUT")
-            if ! git ls-remote --exit-code --tags origin "refs/tags/$tag" > /dev/null; then
-              {
-                cat "$BUMP_OUTPUT"
-                echo "sha=$sha"
-                echo "pr_url=$url"
-              } >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
+            published_url=$(sed -n 's/^published_url=//p' "$BUMP_OUTPUT")
+            status=$(curl -s -o /dev/null -w '%{http_code}' -u "$GITHUB_ACTOR:$GH_TOKEN" "$published_url")
+            case "$status" in
+              404) ;;
+              2??|3??) continue ;;
+              *) echo "::error::Checking the package registry returned HTTP $status"; exit 1 ;;
+            esac
+            {
+              cat "$BUMP_OUTPUT"
+              echo "sha=$sha"
+              echo "pr_url=$url"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
           done < <(gh pr list --repo "$GITHUB_REPOSITORY" --state merged --base "$BASE" --limit 20 \
             --json url,headRefName,mergeCommit,mergedAt \
             --jq "[.[] | select(.headRefName | startswith(\"upstream-bump/$NAME-\"))] | sort_by(.mergedAt) | .[] | [.url, .mergeCommit.oid] | @tsv")
@@ -316,8 +338,12 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$RELEASE_TAG" -m "Release $RELEASE_TAG" "$SHA"
-          git push origin "refs/tags/$RELEASE_TAG"
+          if git ls-remote --exit-code --tags origin "refs/tags/$RELEASE_TAG" > /dev/null; then
+            [ "$(git rev-parse "$RELEASE_TAG^{commit}")" = "$SHA" ] || { echo "::error::$RELEASE_TAG already exists on another commit"; exit 1; }
+          else
+            git tag -a "$RELEASE_TAG" -m "Release $RELEASE_TAG" "$SHA"
+            git push origin "refs/tags/$RELEASE_TAG"
+          fi
           gh workflow run "$BUILD_WORKFLOW" --ref "$RELEASE_TAG"
           run_id=
           for _ in $(seq 1 30); do
