@@ -191,12 +191,13 @@ jobs:
         working-directory: base
         run: |
           sha=$(git rev-parse HEAD)
+          known=$(gh run list --workflow "$BUILD_WORKFLOW" --branch "$BRANCH" --commit "$sha" --event workflow_dispatch --json databaseId | jq -r '.[].databaseId')
           gh workflow run "$BUILD_WORKFLOW" --ref "$BRANCH"
           run_id=
           for _ in $(seq 1 30); do
             sleep 10
-            run_id=$(gh run list --workflow "$BUILD_WORKFLOW" --branch "$BRANCH" --commit "$sha" --event workflow_dispatch --json databaseId \
-              --jq 'first | .databaseId // empty')
+            run_id=$(gh run list --workflow "$BUILD_WORKFLOW" --branch "$BRANCH" --commit "$sha" --event workflow_dispatch --json databaseId |
+              jq -r --arg known "$known" '[.[] | select(.databaseId | tostring | IN($known | split("\n")[]) | not)] | first | .databaseId // empty')
             [ -n "$run_id" ] && break
           done
           [ -n "$run_id" ] || { echo "::error::The $BUILD_WORKFLOW run for $BRANCH never appeared"; exit 1; }
@@ -344,19 +345,20 @@ jobs:
             git tag -a "$RELEASE_TAG" -m "Release $RELEASE_TAG" "$SHA"
             git push origin "refs/tags/$RELEASE_TAG"
           fi
+          known=$(gh run list --workflow "$BUILD_WORKFLOW" --branch "$RELEASE_TAG" --commit "$SHA" --event workflow_dispatch --json databaseId | jq -r '.[].databaseId')
           gh workflow run "$BUILD_WORKFLOW" --ref "$RELEASE_TAG"
           run_id=
           for _ in $(seq 1 30); do
             sleep 10
-            run_id=$(gh run list --workflow "$BUILD_WORKFLOW" --branch "$RELEASE_TAG" --commit "$SHA" --event workflow_dispatch --json databaseId \
-              --jq 'first | .databaseId // empty')
+            run_id=$(gh run list --workflow "$BUILD_WORKFLOW" --branch "$RELEASE_TAG" --commit "$SHA" --event workflow_dispatch --json databaseId |
+              jq -r --arg known "$known" '[.[] | select(.databaseId | tostring | IN($known | split("\n")[]) | not)] | first | .databaseId // empty')
             [ -n "$run_id" ] && break
           done
           [ -n "$run_id" ] || { echo "::error::The $BUILD_WORKFLOW run for $RELEASE_TAG never appeared; delete the tag to retry"; exit 1; }
           url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run_id"
           echo "Building and publishing in $url" >> "$GITHUB_STEP_SUMMARY"
           gh run watch "$run_id" --compact --interval 60 --exit-status || {
-            echo "::error::The build for $RELEASE_TAG failed. Fix the cause and re-run it ($url); it publishes from the same tag."
+            echo "::error::The build for $RELEASE_TAG failed ($url). Fix the cause, then re-run this upstream bump run, or dispatch it again: it reuses the tag and opens the beeper/beeper pull request after the publish. Don't re-run the build alone, or the beeper/beeper pull request is never opened."
             exit 1
           }
 
