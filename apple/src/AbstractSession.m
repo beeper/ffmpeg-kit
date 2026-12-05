@@ -199,6 +199,8 @@ extern void addSessionToSessionHistory(id<Session> session);
 - (void)startRunning {
     _state = SessionStateRunning;
     _startTime = [NSDate date];
+
+    addSessionToSessionHistory(self);
 }
 
 - (void)complete:(ReturnCode*)returnCode {

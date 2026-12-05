@@ -83,7 +83,7 @@ This is recorded so the setup can be checked or reproduced. You don't need it fo
 
 4. Check the component allowlists in `scripts/android/ffmpeg.sh` and `scripts/apple/ffmpeg.sh` against the new version. Components get renamed or removed, and configure only warns about names it doesn't recognize. Make sure `build.log` doesn't contain `did not match anything` or `not all dependencies are satisfied`.
 
-5. Add any new `fftools_*.c` files to `android/jni/Android.mk` and the Apple build.
+5. Add any new `fftools_*.c` files to `android/jni/Android.mk` and `apple/src/Makefile.am`.
 
 6. Build both platforms and compare them against the previous release with the same command set before publishing.
 
@@ -91,7 +91,7 @@ For a point release (e.g. 8.1.3 to 8.1.4), steps 2, 4 and 5 are usually empty or
 
 ## Threading
 
-The fftools copies use FFmpeg's plain globals, as upstream does. ffmpeg and ffprobe share some of them (cmdutils options, the `-report` file, the log callback), so `ffmpegkit.c` runs one FFmpeg or FFprobe execution at a time behind a single process-wide lock. Other sessions wait for the lock; a session cancelled while waiting returns 255 without running. Before each run, `ffmpeg_var_cleanup()`, `ffmpeg_opt_var_cleanup()` and `ffprobe_var_cleanup()` reset every mutable global to its initial value. When a bump adds a global, add it there too. To list candidates, compile the fftools objects and check `nm` for `b`/`d` symbols.
+The fftools copies use FFmpeg's plain globals, as upstream does. ffmpeg and ffprobe share some of them (cmdutils options, the `-report` file, the log callback), so `ffmpegkit.c` (`FFmpegKitConfig.m` on Apple platforms) runs one FFmpeg or FFprobe execution at a time behind a single process-wide lock. Other sessions wait for the lock; a session cancelled while waiting returns 255 without running. Before each run, `ffmpeg_var_cleanup()`, `ffmpeg_opt_var_cleanup()` and `ffprobe_var_cleanup()` reset every mutable global to its initial value. When a bump adds a global, add it there too. To list candidates, compile the fftools objects and check `nm` for `b`/`d` symbols.
 
 Because sessions wait for the lock, many can be pending at once. Log and statistics callbacks find their session through the session history, so `deleteExpiredSessions()` never evicts a running session or one with messages still in transit, and `startRunning()` re-adds a session that was evicted while it waited. The history can exceed `sessionHistorySize` by the number of sessions running at the same time.
 
