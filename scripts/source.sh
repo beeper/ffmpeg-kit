@@ -23,7 +23,7 @@ get_library_source() {
     ;;
   dav1d)
     SOURCE_REPO_URL="https://github.com/arthenica/dav1d"
-    SOURCE_ID="1.5.1"
+    SOURCE_ID="1.5.5"
     SOURCE_TYPE="TAG"
     ;;
   expat)
