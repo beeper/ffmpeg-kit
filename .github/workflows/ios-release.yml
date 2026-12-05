@@ -1,0 +1,131 @@
+name: ios release
+
+on:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+'
+  pull_request:
+    paths:
+      - '.github/workflows/ios-release.yml'
+      - 'apple/**'
+      - '!apple/README.md'
+      - 'scripts/**'
+      - 'tools/apple/**'
+      - 'tools/license/**'
+      - 'tools/patch/**'
+      - 'tools/source/**'
+      - 'apple.sh'
+      - 'ios.sh'
+      - 'build.sh'
+  workflow_dispatch:
+
+concurrency:
+  group: ios-release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build${{ startsWith(github.ref, 'refs/tags/') && ' and publish' || '' }}
+    runs-on: xcode-27
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+      FRAMEWORKS: ffmpegkit libavcodec libavdevice libavfilter libavformat libavutil libswresample libswscale
+      OUTPUT: prebuilt/patched-xcframeworks
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The app pins every zip by checksum, so a published release must never get new assets.
+      - name: check the tag isn't released yet
+        if: ${{ github.ref_type == 'tag' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          draft=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null || true)
+          if [ "$draft" = false ]; then
+            echo "::error::Release $GITHUB_REF_NAME is already published"
+            exit 1
+          fi
+
+      - name: install build tools
+        run: brew install autoconf automake libtool pkg-config nasm meson ninja
+
+      - name: show the xcode version
+        run: xcodebuild -version
+
+      # Publishing is a separate step, so the token never reaches the build or build.log.
+      - name: build
+        run: ./build.sh
+
+      - name: upload build logs
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-logs
+          path: |
+            build.log
+            src/ffmpeg/ffbuild/config.log
+          if-no-files-found: ignore
+
+      - name: show the ffmpeg version
+        run: |
+          strings "$OUTPUT"/../bundle-apple-xcframework-ios/libavutil.xcframework/ios-arm64/libavutil.framework/libavutil | grep -xE 'n[0-9]+\.[0-9]+(\.[0-9]+)?' | sort -u
+
+      - name: compute the checksums
+        run: |
+          cd "$OUTPUT"
+          {
+            echo 'let ffmpegFrameworks = ['
+            for framework in $FRAMEWORKS; do
+              echo "    \"$framework\": \"$(shasum -a 256 "$framework.xcframework.zip" | cut -d ' ' -f 1)\","
+            done
+            echo ']'
+          } > checksums.txt
+          cat checksums.txt
+          { echo '```swift'; cat checksums.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: upload the xcframeworks
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ffmpeg-kit-ios-${{ github.ref_type == 'tag' && github.ref_name || github.sha }}
+          path: |
+            ${{ env.OUTPUT }}/*.xcframework.zip
+            ${{ env.OUTPUT }}/checksums.txt
+          if-no-files-found: error
+
+      # The release stays a draft until every zip is uploaded, so a failed upload can be fixed by re-running the job.
+      - name: create the github release
+        if: ${{ github.ref_type == 'tag' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd "$OUTPUT"
+          assets=()
+          for framework in $FRAMEWORKS; do
+            assets+=("$framework.xcframework.zip")
+          done
+          {
+            echo "Built by the ios release workflow from \`$GITHUB_SHA\`. Checksums for \`ios/Packages/AppRoot/Package.swift\`:"
+            echo
+            echo '```swift'
+            cat checksums.txt
+            echo '```'
+          } > notes.md
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
+          else
+            gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+              --title "iOS $GITHUB_REF_NAME" \
+              --notes-file notes.md \
+              --draft \
+              --verify-tag
+          fi
+          gh release upload "$GITHUB_REF_NAME" "${assets[@]}" checksums.txt --repo "$GITHUB_REPOSITORY" --clobber
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
