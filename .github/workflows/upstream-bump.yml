@@ -51,6 +51,7 @@ jobs:
       contents: write
       actions: write
       pull-requests: write
+      packages: read
     uses: ./.github/workflows/native-fork-bump.yml
     with:
       name: ${{ inputs.name || 'ffmpeg' }}
