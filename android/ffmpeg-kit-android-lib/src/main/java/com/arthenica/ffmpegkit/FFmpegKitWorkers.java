@@ -35,6 +35,7 @@ import android.os.SystemClock;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.system.OsConstants;
+import android.system.StructPollfd;
 
 import java.io.FileDescriptor;
 import java.io.IOException;
@@ -142,6 +143,7 @@ final class FFmpegKitWorkers {
         final Completion completion;
         final FileAllowlist files;
         final List<Thread> fifoCopies = new ArrayList<>();
+        volatile boolean finished;
         Worker worker;
         IFFmpegKitWorker dispatchedTo;
         boolean completed;
@@ -198,8 +200,8 @@ final class FFmpegKitWorkers {
             try {
                 final FileDescriptor descriptor = Os.open(path, flags | OsConstants.O_CLOEXEC, 0666);
                 try {
-                    if (write && OsConstants.S_ISFIFO(Os.fstat(descriptor).st_mode)) {
-                        return pipeToFifo(descriptor);
+                    if (OsConstants.S_ISFIFO(Os.fstat(descriptor).st_mode)) {
+                        return write ? pipeToFifo(descriptor) : fifoToPipe(descriptor);
                     }
                     return ParcelFileDescriptor.dup(descriptor);
                 } finally {
@@ -236,7 +238,7 @@ final class FFmpegKitWorkers {
 
         /**
          * Returns an anonymous pipe whose data a thread copies to the given named pipe. Isolated
-         * processes may not write to the app's named pipes, but they may write to its anonymous pipes.
+         * processes may not use the app's named pipes, but they may use its anonymous pipes.
          */
         private ParcelFileDescriptor pipeToFifo(final FileDescriptor fifo) throws IOException {
             final ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
@@ -252,20 +254,59 @@ final class FFmpegKitWorkers {
                 } catch (final IOException e) {
                     android.util.Log.w(FFmpegKitConfig.TAG, String.format("Session %d: failed to copy to a named pipe.", sessionId), e);
                 }
-            }, "ffmpeg-kit-fifo");
+            });
+            startFifoCopy(thread);
+            return pipe[1];
+        }
+
+        /**
+         * Returns an anonymous pipe that a thread fills from the given named pipe, for the same
+         * reason as {@link #pipeToFifo}. The thread stops once the execution has finished, even if
+         * the named pipe's writer is still open.
+         */
+        private ParcelFileDescriptor fifoToPipe(final FileDescriptor fifo) throws IOException {
+            final ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
+            final ParcelFileDescriptor fifoDescriptor = ParcelFileDescriptor.dup(fifo);
+            final Thread thread = new Thread(() -> {
+                try (ParcelFileDescriptor input = fifoDescriptor;
+                     OutputStream output = new ParcelFileDescriptor.AutoCloseOutputStream(pipe[1])) {
+                    final StructPollfd[] pollFds = {new StructPollfd()};
+                    pollFds[0].fd = input.getFileDescriptor();
+                    pollFds[0].events = (short) OsConstants.POLLIN;
+                    final byte[] buffer = new byte[64 * 1024];
+                    while (!finished) {
+                        if (Os.poll(pollFds, 100) == 0) {
+                            continue;
+                        }
+                        final int read = Os.read(input.getFileDescriptor(), buffer, 0, buffer.length);
+                        if (read <= 0) {
+                            break;
+                        }
+                        output.write(buffer, 0, read);
+                    }
+                } catch (final IOException | ErrnoException e) {
+                    android.util.Log.w(FFmpegKitConfig.TAG, String.format("Session %d: failed to copy from a named pipe.", sessionId), e);
+                }
+            });
+            startFifoCopy(thread);
+            return pipe[0];
+        }
+
+        private void startFifoCopy(final Thread thread) {
+            thread.setName("ffmpeg-kit-fifo");
             thread.setDaemon(true);
             synchronized (fifoCopies) {
                 fifoCopies.add(thread);
             }
             thread.start();
-            return pipe[1];
         }
 
         /**
-         * Waits until the data the worker wrote to named pipes is copied, so that their readers
-         * have all of it once the execution completes.
+         * Stops copying from named pipes and waits until the data the worker wrote to named pipes
+         * is copied, so that their readers have all of it once the execution completes.
          */
-        void awaitFifoCopies() {
+        void finishFifoCopies() {
+            finished = true;
             final List<Thread> threads;
             synchronized (fifoCopies) {
                 threads = new ArrayList<>(fifoCopies);
@@ -391,7 +432,7 @@ final class FFmpegKitWorkers {
                     }
                 }
             }
-            execution.awaitFifoCopies();
+            execution.finishFifoCopies();
             execution.complete(returnCode, failure);
         }
     }
