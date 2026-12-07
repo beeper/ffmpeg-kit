@@ -91,10 +91,10 @@ All libraries created by `android.sh` can be found under the `prebuilt` director
    Your `Application.onCreate()` also runs in them, so skip app initialization there. Workers open files
    through the process that started the execution, which only opens absolute paths from the execution's
    arguments: FFmpeg `-i` inputs and all FFprobe inputs for reading, other FFmpeg paths for reading and
-   writing. An image sequence input such as `%05d.png` also allows the files that match it. Other paths
-   are refused with a log line. So workers only reach files named in the arguments: network protocols
-   don't work, and neither do components or libraries that open other files themselves, such as concat
-   lists, HLS playlists, subtitle files or fontconfig.
+   writing. An image sequence pattern such as `%05d.png` also allows the files that match it, with the
+   same access. Other paths are refused with a log line. So workers only reach files named in the
+   arguments: network protocols don't work, and neither do components or libraries that open other files
+   themselves, such as concat lists, HLS playlists, subtitle files or fontconfig.
 
     ```java
     FFmpegKitConfig.init(context);

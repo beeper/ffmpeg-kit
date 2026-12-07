@@ -32,10 +32,12 @@ import java.util.regex.Pattern;
  * are opened:
  *
  * <ul>
- *     <li>FFmpeg <code>-i</code> values and all FFprobe arguments: read-only. An image sequence
- *     pattern such as <code>%05d.png</code> also allows the files that match it.</li>
+ *     <li>FFmpeg <code>-i</code> values and all FFprobe arguments: read-only.</li>
  *     <li>All other FFmpeg arguments: read and write.</li>
  * </ul>
+ *
+ * An image sequence pattern such as <code>%05d.png</code> also allows the files that match it,
+ * with the same access.
  *
  * Only absolute paths are allowed, with or without the <code>file:</code> prefix.
  */
@@ -45,7 +47,8 @@ final class FileAllowlist {
 
     private final Set<String> readable = new HashSet<>();
     private final Set<String> writable = new HashSet<>();
-    private final List<Pattern> sequences = new ArrayList<>();
+    private final List<Pattern> readableSequences = new ArrayList<>();
+    private final List<Pattern> writableSequences = new ArrayList<>();
 
     FileAllowlist(final String[] arguments, final boolean ffprobe) {
         for (int i = 0; i < arguments.length; i++) {
@@ -53,28 +56,23 @@ final class FileAllowlist {
             if (!path.startsWith("/")) {
                 continue;
             }
-            if (ffprobe || (i > 0 && "-i".equals(arguments[i - 1]))) {
-                readable.add(path);
-                final Pattern sequence = sequence(path);
-                if (sequence != null) {
-                    sequences.add(sequence);
-                }
-            } else {
-                writable.add(path);
+            final boolean input = ffprobe || (i > 0 && "-i".equals(arguments[i - 1]));
+            (input ? readable : writable).add(path);
+            final Pattern sequence = sequence(path);
+            if (sequence != null) {
+                (input ? readableSequences : writableSequences).add(sequence);
             }
         }
     }
 
     boolean allows(final String path, final boolean write) {
-        if (writable.contains(path)) {
+        if (writable.contains(path) || matches(writableSequences, path)) {
             return true;
         }
-        if (write) {
-            return false;
-        }
-        if (readable.contains(path)) {
-            return true;
-        }
+        return !write && (readable.contains(path) || matches(readableSequences, path));
+    }
+
+    private static boolean matches(final List<Pattern> sequences, final String path) {
         for (final Pattern sequence : sequences) {
             if (sequence.matcher(path).matches()) {
                 return true;

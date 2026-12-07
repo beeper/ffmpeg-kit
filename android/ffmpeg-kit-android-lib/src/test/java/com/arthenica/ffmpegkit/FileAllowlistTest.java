@@ -60,6 +60,17 @@ public class FileAllowlistTest {
     }
 
     @Test
+    public void imageSequenceOutputAllowsMatchingFilesForWriting() {
+        final FileAllowlist files = new FileAllowlist(new String[]{"-i", "/data/in.mp4", "/data/out/frame_%05d.png"}, false);
+
+        Assert.assertTrue(files.allows("/data/out/frame_00001.png", true));
+        Assert.assertTrue(files.allows("/data/out/frame_00001.png", false));
+        Assert.assertFalse(files.allows("/data/out/frame_x.png", true));
+        Assert.assertFalse(files.allows("/data/out/other_00001.png", true));
+        Assert.assertFalse(files.allows("/data/in_00001.mp4", false));
+    }
+
+    @Test
     public void escapedPercentIsLiteral() {
         final FileAllowlist files = new FileAllowlist(new String[]{"-i", "/data/100%%-%d.png", "/data/out.webp"}, false);
 
