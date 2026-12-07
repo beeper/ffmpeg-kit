@@ -1,14 +1,14 @@
 --- a/libavformat/file.c
 +++ b/libavformat/file.c
-@@ -22,6 +22,7 @@
- #include "config_components.h"
+@@ -25,6 +25,7 @@
  
  #include "libavutil/avstring.h"
+ #include "libavutil/error.h"
 +#include "libavutil/file.h"
  #include "libavutil/file_open.h"
  #include "libavutil/internal.h"
  #include "libavutil/mem.h"
-@@ -170,8 +171,12 @@
+@@ -176,8 +177,12 @@ static int file_check(URLContext *h, int mask)
  {
      int ret = 0;
      const char *filename = h->filename;
@@ -21,7 +21,7 @@
      {
  #if HAVE_ACCESS && defined(R_OK)
      if (access(filename, F_OK) < 0)
-@@ -288,6 +293,7 @@
+@@ -306,6 +311,7 @@ static int file_open(URLContext *h, const char *filename, int flags)
      int access;
      int fd;
      struct stat st;
@@ -29,7 +29,7 @@
  
      av_strstart(filename, "file:", &filename);
  
-@@ -305,7 +311,10 @@
+@@ -323,7 +329,10 @@ static int file_open(URLContext *h, const char *filename, int flags)
  #ifdef O_BINARY
      access |= O_BINARY;
  #endif

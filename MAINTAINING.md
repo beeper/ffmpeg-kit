@@ -83,6 +83,11 @@ This is recorded so the setup can be checked or reproduced. You don't need it fo
 
 4. Check the component allowlists in `scripts/android/ffmpeg.sh` and `scripts/apple/ffmpeg.sh` against the new version. Components get renamed or removed, and configure only warns about names it doesn't recognize. Make sure `build.log` doesn't contain `did not match anything` or `not all dependencies are satisfied`.
 
+   `scripts/android/ffmpeg.sh` also changes FFmpeg's sources and install tree, so check those parts against the new version too:
+
+   - `tools/protocols/libavformat_file.patch` must still apply to `libavformat/file.c` (`git apply --check` in a clean checkout of the tag). Refresh its context when it doesn't.
+   - The headers copied under `MANUALLY ADD REQUIRED HEADERS` (in both `ffmpeg.sh` scripts) must still exist, and new internal headers that the fftools or `ffmpegkit.c` include need to be added. A missing source file is skipped without an error, and a missing header only shows up when `ndk-build` compiles the fftools.
+
 5. Add any new `fftools_*.c` files to `android/jni/Android.mk` and the Apple build.
 
 6. Build both platforms and compare them against the previous release with the same command set before publishing.
