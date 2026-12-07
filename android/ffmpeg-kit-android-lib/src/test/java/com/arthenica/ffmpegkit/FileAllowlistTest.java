@@ -71,6 +71,16 @@ public class FileAllowlistTest {
     }
 
     @Test
+    public void onlySafIdsOfTheArgumentsAreAllowed() {
+        final FileAllowlist files = new FileAllowlist(new String[]{"-i", "saf:12.gif", "-f", "webp", "saf:13.webp"}, false);
+
+        Assert.assertTrue(files.allowsSaf(12));
+        Assert.assertTrue(files.allowsSaf(13));
+        Assert.assertFalse(files.allowsSaf(14));
+        Assert.assertFalse(files.allows("saf:12.gif", false));
+    }
+
+    @Test
     public void escapedPercentIsLiteral() {
         final FileAllowlist files = new FileAllowlist(new String[]{"-i", "/data/100%%-%d.png", "/data/out.webp"}, false);
 

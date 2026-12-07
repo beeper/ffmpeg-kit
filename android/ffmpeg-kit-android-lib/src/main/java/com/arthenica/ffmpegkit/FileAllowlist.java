@@ -39,19 +39,30 @@ import java.util.regex.Pattern;
  * An image sequence pattern such as <code>%05d.png</code> also allows the files that match it,
  * with the same access.
  *
- * Only absolute paths are allowed, with or without the <code>file:</code> prefix.
+ * Only absolute paths are allowed, with or without the <code>file:</code> prefix. SAF urls are
+ * allowed by their id, so a worker can't open the SAF urls of other executions.
  */
 final class FileAllowlist {
 
     private static final Pattern FRAME_NUMBER = Pattern.compile("%(%|\\d*d)");
+    private static final Pattern SAF_URL = Pattern.compile("saf:(\\d+)(\\..*)?");
 
     private final Set<String> readable = new HashSet<>();
     private final Set<String> writable = new HashSet<>();
     private final List<Pattern> readableSequences = new ArrayList<>();
     private final List<Pattern> writableSequences = new ArrayList<>();
+    private final Set<Integer> safIds = new HashSet<>();
 
     FileAllowlist(final String[] arguments, final boolean ffprobe) {
         for (int i = 0; i < arguments.length; i++) {
+            final Matcher saf = SAF_URL.matcher(arguments[i]);
+            if (saf.matches()) {
+                try {
+                    safIds.add(Integer.parseInt(saf.group(1)));
+                } catch (final NumberFormatException ignored) {
+                }
+                continue;
+            }
             final String path = arguments[i].startsWith("file:") ? arguments[i].substring("file:".length()) : arguments[i];
             if (!path.startsWith("/")) {
                 continue;
@@ -70,6 +81,10 @@ final class FileAllowlist {
             return true;
         }
         return !write && (readable.contains(path) || matches(readableSequences, path));
+    }
+
+    boolean allowsSaf(final int safId) {
+        return safIds.contains(safId);
     }
 
     private static boolean matches(final List<Pattern> sequences, final String path) {

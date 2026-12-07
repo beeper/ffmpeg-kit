@@ -664,11 +664,22 @@ static int callPathMethod(jmethodID method, const char *path, int arg) {
         return -EIO;
     }
 
+    int rc;
     int size = strlen(path);
     jbyteArray pathBytes = (*env)->NewByteArray(env, size);
-    (*env)->SetByteArrayRegion(env, pathBytes, 0, size, (const jbyte *) path);
-    int rc = (*env)->CallStaticIntMethod(env, workerClass, method, pathBytes, arg);
-    (*env)->DeleteLocalRef(env, pathBytes);
+    if (pathBytes == NULL) {
+        (*env)->ExceptionClear(env);
+        rc = -ENOMEM;
+    } else {
+        (*env)->SetByteArrayRegion(env, pathBytes, 0, size, (const jbyte *) path);
+        rc = (*env)->CallStaticIntMethod(env, workerClass, method, pathBytes, arg);
+        if ((*env)->ExceptionCheck(env)) {
+            (*env)->ExceptionClear(env);
+            LOGE("Exception thrown while opening or checking %s.\n", path);
+            rc = -EIO;
+        }
+        (*env)->DeleteLocalRef(env, pathBytes);
+    }
 
     if (attached) {
         (*globalVm)->DetachCurrentThread(globalVm);
