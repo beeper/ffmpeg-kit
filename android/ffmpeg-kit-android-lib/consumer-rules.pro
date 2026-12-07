@@ -4,6 +4,8 @@
     void statistics(long, int, float, float, long , double, double, double);
     int safOpen(int);
     int safClose(int);
+    int openFile(byte[], int);
+    int checkFile(byte[], int);
 }
 
 -keep class com.arthenica.ffmpegkit.AbiDetect {
