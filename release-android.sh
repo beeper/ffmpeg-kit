@@ -16,6 +16,7 @@ TAG="android-${VERSION}"
 # android.sh replaces the library's build.gradle with this one before building.
 GRADLE_FILE=tools/android/build.gradle
 LIB_GRADLE_FILE=android/ffmpeg-kit-android-lib/build.gradle
+HEADER_FILE=android/ffmpeg-kit-android-lib/src/main/cpp/ffmpegkit.h
 
 cd "$(dirname "$0")"
 
@@ -42,8 +43,11 @@ for file in "${GRADLE_FILE}" "${LIB_GRADLE_FILE}"; do
   sed -i.bak "s/^\( *version = \)\"[^\"]*\"$/\1\"${VERSION}\"/" "${file}"
   rm "${file}.bak"
 done
+# The ffmpeg-kit version is the part before the "-", e.g. 8.1 for 8.1-2.
+sed -i.bak "s/^\(#define FFMPEG_KIT_VERSION \"\)[^\"]*/\1${VERSION%-*}/" "${HEADER_FILE}"
+rm "${HEADER_FILE}.bak"
 if [ -n "$(git status --porcelain)" ]; then
-  git commit -q -m "Android: publish as ${VERSION}" -- "${GRADLE_FILE}" "${LIB_GRADLE_FILE}"
+  git commit -q -m "Android: publish as ${VERSION}" -- "${GRADLE_FILE}" "${LIB_GRADLE_FILE}" "${HEADER_FILE}"
 fi
 git tag -a "${TAG}" -m "Android ${VERSION}"
 
