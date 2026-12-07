@@ -682,6 +682,7 @@ public class FFmpegKitConfig {
     public static void ffmpegExecute(final FFmpegSession ffmpegSession) {
         ffmpegSession.startRunning();
         FFmpegKitWorkers.execute(ffmpegSession, (returnCode, failure) -> finish(ffmpegSession, returnCode, failure, 0));
+        notifyComplete(globalFFmpegSessionCompleteCallback, FFmpegSessionCompleteCallback::apply, ffmpegSession, "global");
     }
 
     /**
@@ -692,6 +693,7 @@ public class FFmpegKitConfig {
     public static void ffprobeExecute(final FFprobeSession ffprobeSession) {
         ffprobeSession.startRunning();
         FFmpegKitWorkers.execute(ffprobeSession, (returnCode, failure) -> finish(ffprobeSession, returnCode, failure, 0));
+        notifyComplete(globalFFprobeSessionCompleteCallback, FFprobeSessionCompleteCallback::apply, ffprobeSession, "global");
     }
 
     /**
@@ -703,6 +705,7 @@ public class FFmpegKitConfig {
     public static void getMediaInformationExecute(final MediaInformationSession mediaInformationSession, final int waitTimeout) {
         mediaInformationSession.startRunning();
         FFmpegKitWorkers.execute(mediaInformationSession, (returnCode, failure) -> finish(mediaInformationSession, returnCode, failure, waitTimeout));
+        notifyComplete(globalMediaInformationSessionCompleteCallback, MediaInformationSessionCompleteCallback::apply, mediaInformationSession, "global");
     }
 
     /**
@@ -816,8 +819,8 @@ public class FFmpegKitConfig {
     }
 
     /**
-     * <p>Sets a global FFmpegSessionCompleteCallback to receive execution results for FFmpeg
-     * sessions.
+     * <p>Sets a global FFmpegSessionCompleteCallback to receive the results of all FFmpeg
+     * executions, synchronous and asynchronous.
      *
      * @param ffmpegSessionCompleteCallback complete callback or null to disable a
      *                                      previously defined callback
@@ -836,8 +839,8 @@ public class FFmpegKitConfig {
     }
 
     /**
-     * <p>Sets a global FFprobeSessionCompleteCallback to receive execution results for FFprobe
-     * sessions.
+     * <p>Sets a global FFprobeSessionCompleteCallback to receive the results of all FFprobe
+     * executions, synchronous and asynchronous.
      *
      * @param ffprobeSessionCompleteCallback complete callback or null to disable a
      *                                       previously defined callback
@@ -856,8 +859,8 @@ public class FFmpegKitConfig {
     }
 
     /**
-     * <p>Sets a global MediaInformationSessionCompleteCallback to receive execution results for
-     * MediaInformation sessions.
+     * <p>Sets a global MediaInformationSessionCompleteCallback to receive the results of all
+     * MediaInformation executions, synchronous and asynchronous.
      *
      * @param mediaInformationSessionCompleteCallback complete callback or null to disable
      *                                                a previously defined callback

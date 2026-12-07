@@ -8,34 +8,42 @@
         <service
             android:name=".FFmpegKitWorker$Process0"
             android:exported="false"
+            android:isolatedProcess="true"
             android:process=":ffmpeg0" />
         <service
             android:name=".FFmpegKitWorker$Process1"
             android:exported="false"
+            android:isolatedProcess="true"
             android:process=":ffmpeg1" />
         <service
             android:name=".FFmpegKitWorker$Process2"
             android:exported="false"
+            android:isolatedProcess="true"
             android:process=":ffmpeg2" />
         <service
             android:name=".FFmpegKitWorker$Process3"
             android:exported="false"
+            android:isolatedProcess="true"
             android:process=":ffmpeg3" />
         <service
             android:name=".FFmpegKitWorker$Process4"
             android:exported="false"
+            android:isolatedProcess="true"
             android:process=":ffmpeg4" />
         <service
             android:name=".FFmpegKitWorker$Process5"
             android:exported="false"
+            android:isolatedProcess="true"
             android:process=":ffmpeg5" />
         <service
             android:name=".FFmpegKitWorker$Process6"
             android:exported="false"
+            android:isolatedProcess="true"
             android:process=":ffmpeg6" />
         <service
             android:name=".FFmpegKitWorker$Process7"
             android:exported="false"
+            android:isolatedProcess="true"
             android:process=":ffmpeg7" />
     </application>
 </manifest>

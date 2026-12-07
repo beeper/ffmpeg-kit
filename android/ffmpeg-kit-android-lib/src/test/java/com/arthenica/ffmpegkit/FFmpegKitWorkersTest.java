@@ -78,6 +78,18 @@ public class FFmpegKitWorkersTest {
         assertRejected(FFmpegKit.executeWithArguments(TEST_ARGUMENTS));
     }
 
+    @Test
+    public void syncExecutionCallsGlobalCompleteCallback() {
+        final AtomicReference<FFmpegSession> completed = new AtomicReference<>();
+        FFmpegKitConfig.enableFFmpegSessionCompleteCallback(completed::set);
+        try {
+            final FFmpegSession session = FFmpegKit.executeWithArguments(TEST_ARGUMENTS);
+            Assert.assertSame(session, completed.get());
+        } finally {
+            FFmpegKitConfig.enableFFmpegSessionCompleteCallback(null);
+        }
+    }
+
     private static void assertRejected(final FFmpegSession session) {
         Assert.assertEquals(SessionState.FAILED, session.getState());
         Assert.assertTrue(session.getFailStackTrace(), session.getFailStackTrace().contains("FFmpegKitConfig.init() was not called"));

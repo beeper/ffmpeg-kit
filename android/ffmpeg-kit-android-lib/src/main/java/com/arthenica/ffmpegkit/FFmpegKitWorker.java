@@ -27,10 +27,12 @@ import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.os.RemoteException;
 import android.os.SystemClock;
+import android.system.OsConstants;
 
 import com.arthenica.smartexception.java.Exceptions;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -41,7 +43,8 @@ import java.util.Map;
  * parallel and a native crash only takes down the worker. The library manifest declares one
  * subclass per worker process, and {@link FFmpegKitWorkers} binds them.
  *
- * <p>The native library is only loaded in worker processes.
+ * <p>The native library is only loaded in worker processes. Workers run as isolated processes,
+ * so they open files through the calling process.
  */
 public abstract class FFmpegKitWorker extends Service {
 
@@ -376,6 +379,50 @@ public abstract class FFmpegKitWorker extends Service {
         } catch (final IOException e) {
             android.util.Log.e(FFmpegKitConfig.TAG, String.format("Failed to close SAF fd: %d.%s", fileDescriptor, Exceptions.getStackTraceString(e)));
             return 0;
+        }
+    }
+
+    /**
+     * Called by the native library in place of open() for FFmpeg's file protocol.
+     *
+     * @param path  UTF-8 bytes of the path
+     * @param flags open() flags
+     * @return the file descriptor, or a negative errno
+     */
+    private static int openFile(final byte[] path, final int flags) {
+        final RunningExecution current = running;
+        if (current == null) {
+            android.util.Log.e(FFmpegKitConfig.TAG, "No execution to open a file for.");
+            return -OsConstants.EACCES;
+        }
+        try {
+            final int[] errno = new int[1];
+            final ParcelFileDescriptor descriptor = current.execution.openFile(new String(path, StandardCharsets.UTF_8), flags, errno);
+            return descriptor != null ? descriptor.detachFd() : -errno[0];
+        } catch (final Exception e) {
+            android.util.Log.e(FFmpegKitConfig.TAG, String.format("Failed to open a file.%s", Exceptions.getStackTraceString(e)));
+            return -OsConstants.EIO;
+        }
+    }
+
+    /**
+     * Called by the native library in place of the url_check of FFmpeg's file protocol.
+     *
+     * @param path UTF-8 bytes of the path
+     * @param mask AVIO_FLAG_* bits to check
+     * @return the accessible bits of <code>mask</code>, or a negative errno
+     */
+    private static int checkFile(final byte[] path, final int mask) {
+        final RunningExecution current = running;
+        if (current == null) {
+            android.util.Log.e(FFmpegKitConfig.TAG, "No execution to check a file for.");
+            return -OsConstants.EACCES;
+        }
+        try {
+            return current.execution.checkFile(new String(path, StandardCharsets.UTF_8), mask);
+        } catch (final Exception e) {
+            android.util.Log.e(FFmpegKitConfig.TAG, String.format("Failed to check a file.%s", Exceptions.getStackTraceString(e)));
+            return -OsConstants.EIO;
         }
     }
 

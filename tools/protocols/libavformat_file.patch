@@ -1,0 +1,43 @@
+--- a/libavformat/file.c
++++ b/libavformat/file.c
+@@ -22,6 +22,7 @@
+ #include "config_components.h"
+ 
+ #include "libavutil/avstring.h"
++#include "libavutil/file.h"
+ #include "libavutil/file_open.h"
+ #include "libavutil/internal.h"
+ #include "libavutil/mem.h"
+@@ -170,8 +171,12 @@
+ {
+     int ret = 0;
+     const char *filename = h->filename;
++    file_check_function custom_file_check = av_get_file_check();
+     av_strstart(filename, "file:", &filename);
+ 
++    if (custom_file_check != NULL)
++        return custom_file_check(filename, mask);
++
+     {
+ #if HAVE_ACCESS && defined(R_OK)
+     if (access(filename, F_OK) < 0)
+@@ -288,6 +293,7 @@
+     int access;
+     int fd;
+     struct stat st;
++    file_open_function custom_file_open = av_get_file_open();
+ 
+     av_strstart(filename, "file:", &filename);
+ 
+@@ -305,7 +311,10 @@
+ #ifdef O_BINARY
+     access |= O_BINARY;
+ #endif
+-    fd = avpriv_open(filename, access, 0666);
++    if (custom_file_open != NULL)
++        fd = custom_file_open(filename, access);
++    else
++        fd = avpriv_open(filename, access, 0666);
+     if (fd == -1)
+         return AVERROR(errno);
+     c->fd = fd;

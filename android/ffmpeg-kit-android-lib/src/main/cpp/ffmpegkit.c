@@ -17,6 +17,7 @@
  * along with FFmpegKit.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <errno.h>
 #include <pthread.h>
 #include <stdatomic.h>
 #include <sys/types.h>
@@ -87,6 +88,12 @@ static jmethodID safOpenMethod;
 
 /** Global reference of safClose method in Java */
 static jmethodID safCloseMethod;
+
+/** Global reference of openFile method in Java */
+static jmethodID openFileMethod;
+
+/** Global reference of checkFile method in Java */
+static jmethodID checkFileMethod;
 
 /** Global reference of String class in Java */
 static jclass stringClass;
@@ -639,6 +646,67 @@ int saf_close(int fd) {
 }
 
 /**
+ * Calls a static int method of the worker class that takes a path and an int. Demuxers and muxers
+ * open files on FFmpeg's own threads, so the calling thread is attached to the VM if needed.
+ */
+static int callPathMethod(jmethodID method, const char *path, int arg) {
+    JNIEnv *env = NULL;
+    int attached = 0;
+    jint getEnvRc = (*globalVm)->GetEnv(globalVm, (void**) &env, JNI_VERSION_1_6);
+    if (getEnvRc == JNI_EDETACHED) {
+        if ((*globalVm)->AttachCurrentThread(globalVm, &env, NULL) != 0) {
+            LOGE("Failed to AttachCurrentThread for %s.\n", path);
+            return -EIO;
+        }
+        attached = 1;
+    } else if (getEnvRc != JNI_OK) {
+        LOGE("Failed to GetEnv for %s with rc %d.\n", path, getEnvRc);
+        return -EIO;
+    }
+
+    int rc;
+    int size = strlen(path);
+    jbyteArray pathBytes = (*env)->NewByteArray(env, size);
+    if (pathBytes == NULL) {
+        (*env)->ExceptionClear(env);
+        rc = -ENOMEM;
+    } else {
+        (*env)->SetByteArrayRegion(env, pathBytes, 0, size, (const jbyte *) path);
+        rc = (*env)->CallStaticIntMethod(env, workerClass, method, pathBytes, arg);
+        if ((*env)->ExceptionCheck(env)) {
+            (*env)->ExceptionClear(env);
+            LOGE("Exception thrown while opening or checking %s.\n", path);
+            rc = -EIO;
+        }
+        (*env)->DeleteLocalRef(env, pathBytes);
+    }
+
+    if (attached) {
+        (*globalVm)->DetachCurrentThread(globalVm);
+    }
+    return rc;
+}
+
+/**
+ * Used by the file protocol in place of open(), so that the calling process opens the file.
+ */
+static int caller_file_open(const char *path, int flags) {
+    int rc = callPathMethod(openFileMethod, path, flags);
+    if (rc < 0) {
+        errno = -rc;
+        return -1;
+    }
+    return rc;
+}
+
+/**
+ * Used by the file protocol in place of its url_check, so that the calling process checks the file.
+ */
+static int caller_file_check(const char *path, int mask) {
+    return callPathMethod(checkFileMethod, path, mask);
+}
+
+/**
  * Used by JNI methods to enable redirection.
  */
 static void enableNativeRedirection() {
@@ -719,6 +787,18 @@ jint JNI_OnLoad(JavaVM *vm, void *reserved) {
         return JNI_FALSE;
     }
 
+    openFileMethod = (*env)->GetStaticMethodID(env, localWorkerClass, "openFile", "([BI)I");
+    if (openFileMethod == NULL) {
+        LOGE("OnLoad thread failed to GetStaticMethodID for %s.\n", "openFile");
+        return JNI_FALSE;
+    }
+
+    checkFileMethod = (*env)->GetStaticMethodID(env, localWorkerClass, "checkFile", "([BI)I");
+    if (checkFileMethod == NULL) {
+        LOGE("OnLoad thread failed to GetStaticMethodID for %s.\n", "checkFile");
+        return JNI_FALSE;
+    }
+
     stringConstructor = (*env)->GetMethodID(env, localStringClass, "<init>", "([BLjava/lang/String;)V");
     if (stringConstructor == NULL) {
         LOGE("OnLoad thread failed to GetMethodID for %s.\n", "<init>");
@@ -745,6 +825,8 @@ jint JNI_OnLoad(JavaVM *vm, void *reserved) {
 
     av_set_saf_open(saf_open);
     av_set_saf_close(saf_close);
+    av_set_file_open(caller_file_open);
+    av_set_file_check(caller_file_check);
 
     enableNativeRedirection();
 
