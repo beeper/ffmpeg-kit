@@ -131,4 +131,11 @@ JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_ignoreNative
  */
 JNIEXPORT int JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_messagesInTransmit(JNIEnv *env, jclass object, jlong id);
 
+/*
+ * Class:     com_arthenica_ffmpegkit_FFmpegKitWorker
+ * Method:    setNativeCrashReport
+ * Signature: (I)V
+ */
+JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_setNativeCrashReport(JNIEnv *env, jclass object, jint fd);
+
 #endif /* FFMPEG_KIT_H */

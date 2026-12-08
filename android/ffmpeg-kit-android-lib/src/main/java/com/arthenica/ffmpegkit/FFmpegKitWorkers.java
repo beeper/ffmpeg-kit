@@ -37,9 +37,12 @@ import android.system.Os;
 import android.system.OsConstants;
 import android.system.StructPollfd;
 
+import java.io.ByteArrayOutputStream;
 import java.io.FileDescriptor;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -66,6 +69,9 @@ final class FFmpegKitWorkers {
             FFmpegKitWorker.Process4.class, FFmpegKitWorker.Process5.class, FFmpegKitWorker.Process6.class, FFmpegKitWorker.Process7.class};
 
     private static final long IDLE_TIMEOUT_MILLIS = 60_000;
+
+    /** How long a dead worker's crash report may take to arrive */
+    private static final long CRASH_REPORT_TIMEOUT_MILLIS = 1000;
 
     private static final Object lock = new Object();
 
@@ -476,7 +482,7 @@ final class FFmpegKitWorkers {
             Exception failure = null;
             try {
                 returnCode = run(execution);
-            } catch (final RemoteException | RuntimeException e) {
+            } catch (final RemoteException | IOException | RuntimeException e) {
                 failure = e;
             } finally {
                 synchronized (lock) {
@@ -499,7 +505,7 @@ final class FFmpegKitWorkers {
      * before it started
      * @throws DeadObjectException if the worker process died
      */
-    private static int run(final Execution execution) throws RemoteException {
+    private static int run(final Execution execution) throws RemoteException, IOException {
         final IFFmpegKitWorker binder;
         synchronized (lock) {
             if (execution.session.cancelRequested) {
@@ -515,18 +521,48 @@ final class FFmpegKitWorkers {
             execution.dispatchedTo = binder;
         }
 
-        try {
-            return binder.execute(!execution.session.isFFmpeg(), execution.sessionId, execution.session.getArguments(), execution,
-                    FFmpegKitConfig.isRedirectionEnabled(), FFmpegKitConfig.getLogLevel().getValue(),
-                    FFmpegKitConfig.getEnvironment(), FFmpegKitConfig.getIgnoredSignals());
-        } catch (final DeadObjectException e) {
-            synchronized (lock) {
-                if (execution.worker.binder == binder) {
-                    disconnect(execution.worker);
+        final ParcelFileDescriptor[] crashPipe = ParcelFileDescriptor.createPipe();
+        try (ParcelFileDescriptor crashReport = crashPipe[0]) {
+            // This process closes its copy of the write end before reading, so reading ends once the worker is gone
+            try (ParcelFileDescriptor crashReportWriter = crashPipe[1]) {
+                return binder.execute(!execution.session.isFFmpeg(), execution.sessionId, execution.session.getArguments(), execution,
+                        FFmpegKitConfig.isRedirectionEnabled(), FFmpegKitConfig.getLogLevel().getValue(),
+                        FFmpegKitConfig.getEnvironment(), FFmpegKitConfig.getIgnoredSignals(), crashReportWriter);
+            } catch (final DeadObjectException e) {
+                synchronized (lock) {
+                    if (execution.worker.binder == binder) {
+                        disconnect(execution.worker);
+                    }
                 }
+                throw workerDied(execution.worker, e, readCrashReport(crashReport));
             }
-            throw workerDied(execution.worker, e);
         }
+    }
+
+    /**
+     * Returns the crash report a dead worker wrote, or null if it wrote none, such as when the
+     * system killed it.
+     */
+    private static String readCrashReport(final ParcelFileDescriptor crashReport) {
+        final ByteArrayOutputStream report = new ByteArrayOutputStream();
+        final StructPollfd[] pollFds = {new StructPollfd()};
+        pollFds[0].fd = crashReport.getFileDescriptor();
+        pollFds[0].events = (short) OsConstants.POLLIN;
+        final byte[] buffer = new byte[4096];
+        final long deadline = SystemClock.uptimeMillis() + CRASH_REPORT_TIMEOUT_MILLIS;
+        try {
+            long remaining;
+            while ((remaining = deadline - SystemClock.uptimeMillis()) > 0 && Os.poll(pollFds, (int) remaining) > 0) {
+                final int read = Os.read(crashReport.getFileDescriptor(), buffer, 0, buffer.length);
+                if (read <= 0) {
+                    break;
+                }
+                report.write(buffer, 0, read);
+            }
+        } catch (final ErrnoException | InterruptedIOException e) {
+            android.util.Log.w(FFmpegKitConfig.TAG, "Failed to read a worker's crash report.", e);
+        }
+        return report.size() > 0 ? new String(report.toByteArray(), StandardCharsets.UTF_8) : null;
     }
 
     /**
@@ -646,7 +682,7 @@ final class FFmpegKitWorkers {
             waitForChange();
         }
         if (!worker.bound) {
-            throw workerDied(worker, null);
+            throw workerDied(worker, null, null);
         }
         return worker.binder;
     }
@@ -679,14 +715,18 @@ final class FFmpegKitWorkers {
         }
     }
 
-    private static DeadObjectException workerDied(final Worker worker, final RemoteException cause) {
+    private static DeadObjectException workerDied(final Worker worker, final RemoteException cause, final String crashReport) {
         String processName;
         try {
             processName = context.getPackageManager().getServiceInfo(worker.component, 0).processName;
         } catch (final PackageManager.NameNotFoundException e) {
             processName = worker.component.flattenToShortString();
         }
-        final DeadObjectException exception = new DeadObjectException(String.format("FFmpegKit worker process %s died.", processName));
+        String message = String.format("FFmpegKit worker process %s died.", processName);
+        if (crashReport != null) {
+            message += "\n" + crashReport;
+        }
+        final DeadObjectException exception = new DeadObjectException(message);
         exception.initCause(cause);
         return exception;
     }

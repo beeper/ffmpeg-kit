@@ -108,11 +108,16 @@ public abstract class FFmpegKitWorker extends Service {
 
         @Override
         public int execute(final boolean ffprobe, final long sessionId, final String[] arguments, final IFFmpegKitExecution execution,
-                           final boolean redirectionEnabled, final int logLevel, final Map environment, final int[] ignoredSignals) {
+                           final boolean redirectionEnabled, final int logLevel, final Map environment, final int[] ignoredSignals,
+                           final ParcelFileDescriptor crashReport) {
             if (!startExecution(sessionId, execution)) {
+                closeQuietly(crashReport);
                 return ReturnCode.CANCEL;
             }
 
+            // The native side keeps a duplicate of the descriptor
+            setNativeCrashReport(crashReport.getFd());
+            closeQuietly(crashReport);
             try {
                 // The caller's cancel may have arrived before startExecution() registered the
                 // execution. Cancels from now on reach the native session.
@@ -138,6 +143,7 @@ public abstract class FFmpegKitWorker extends Service {
                 }
                 return returnCode;
             } finally {
+                setNativeCrashReport(-1);
                 finishExecution();
             }
         }
@@ -262,6 +268,13 @@ public abstract class FFmpegKitWorker extends Service {
         final long timeout = SystemClock.uptimeMillis() + AbstractSession.DEFAULT_TIMEOUT_FOR_ASYNCHRONOUS_MESSAGES_IN_TRANSMIT;
         while ((messagesInTransmit(sessionId) != 0 || messagesInTransmit(0) != 0) && SystemClock.uptimeMillis() < timeout) {
             SystemClock.sleep(1);
+        }
+    }
+
+    private static void closeQuietly(final ParcelFileDescriptor descriptor) {
+        try {
+            descriptor.close();
+        } catch (final IOException ignored) {
         }
     }
 
@@ -460,4 +473,11 @@ public abstract class FFmpegKitWorker extends Service {
     private static native int setNativeEnvironmentVariable(String variableName, String variableValue);
 
     private static native void ignoreNativeSignal(int signum);
+
+    /**
+     * Sets where a native crash during the current execution is reported to.
+     *
+     * @param fd file descriptor that receives the report, or -1 to stop reporting
+     */
+    private static native void setNativeCrashReport(int fd);
 }
