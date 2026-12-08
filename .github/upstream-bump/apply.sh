@@ -9,6 +9,10 @@ line_of() { grep -oE '^n[0-9]+\.[0-9]+' <<< "$1"; }
 newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$2" ]; }
 refuse() { echo "::error::$1"; exit 5; }
 
+git fetch -q origin vendor/fftools
+unsynced=$(git log origin/vendor/fftools..HEAD --format='%h %s' --grep='^Import fftools from FFmpeg ')
+[ -z "$unsynced" ] || refuse "main has fftools imports that vendor/fftools doesn't hold yet, so the sync has to run first: $unsynced"
+
 source scripts/source.sh
 current=$(get_library_source ffmpeg 2)
 
@@ -16,7 +20,6 @@ current=$(get_library_source ffmpeg 2)
   refuse "$tag is not on the $(line_of "$current") line that this branch ships ($current)"
 newer "$current" "$tag" || refuse "$tag is not newer than $current, the version this branch builds"
 
-git fetch -q origin vendor/fftools
 imported=$(git log origin/vendor/fftools --format=%s | sed -n 's/^Import fftools from FFmpeg //p' | sort -V | tail -1)
 [ -n "$imported" ] || refuse "origin/vendor/fftools has no 'Import fftools from FFmpeg <tag>' commit to compare against"
 newer "$imported" "$tag" || refuse "$tag is not newer than $imported, the newest fftools import on vendor/fftools"
