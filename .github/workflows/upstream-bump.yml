@@ -12,7 +12,7 @@ on:
       base-branch:
         description: Branch that ships the library
         type: string
-        default: ffmpeg8
+        default: main
       bump:
         description: Open a bump pull request if upstream has a new release
         type: boolean
@@ -55,7 +55,7 @@ jobs:
     uses: ./.github/workflows/native-fork-bump.yml
     with:
       name: ${{ inputs.name || 'ffmpeg' }}
-      base-branch: ${{ inputs.base-branch || 'ffmpeg8' }}
+      base-branch: ${{ inputs.base-branch || 'main' }}
       build-workflow: android-release.yml
       bump: ${{ needs.plan.outputs.bump == 'true' }}
       release: ${{ needs.plan.outputs.release == 'true' }}

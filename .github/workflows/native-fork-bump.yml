@@ -158,6 +158,9 @@ jobs:
           : > "$BUMP_OUTPUT"
           status=0
           bash "$HOOKS/apply.sh" "$LATEST" || status=$?
+          if [ "$status" -eq 5 ]; then
+            echo "$NAME $LATEST was refused: see the error above." >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [ "$status" -eq 3 ]; then
             echo "::error::$NAME $LATEST needs a manual bump: the upstream change needs a manual merge or changes the set of files the fork carries. Follow MAINTAINING.md."
             echo "$NAME $LATEST needs a manual bump, see MAINTAINING.md." >> "$GITHUB_STEP_SUMMARY"
@@ -167,14 +170,7 @@ jobs:
 
       - name: push the branch
         working-directory: base
-        env:
-          PUSH_REFS: ${{ steps.apply.outputs.push_refs }}
-        run: |
-          refspecs=("HEAD:refs/heads/$BRANCH")
-          for ref in $PUSH_REFS; do
-            refspecs+=("refs/heads/$ref:refs/heads/$ref")
-          done
-          git push --atomic origin "${refspecs[@]}"
+        run: git push origin "HEAD:refs/heads/$BRANCH"
 
       - name: open a draft pull request in this fork
         id: pr
@@ -256,7 +252,30 @@ jobs:
           PR_URL: ${{ steps.pr.outputs.pr_url }}
         run: gh pr comment "$PR_URL" --body "The bump stopped before it finished, so this stays a draft. See $RUN_URL."
 
+  sync-vendor:
+    if: inputs.release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.base-branch }}
+          fetch-depth: 0
+          path: base
+
+      - name: fast-forward the vendor branch to merged imports
+        working-directory: base
+        env:
+          HOOKS: ${{ github.workspace }}/base/${{ inputs.hooks-dir }}
+        run: |
+          if [ -f "$HOOKS/sync.sh" ]; then
+            bash "$HOOKS/sync.sh"
+          fi
+
   find-release:
+    needs: sync-vendor
     if: inputs.release
     runs-on: ubuntu-latest
     timeout-minutes: 10
