@@ -9,12 +9,12 @@ line=$(grep -oE '^n[0-9]+\.[0-9]+' <<< "$current")
 
 latest=$(git ls-remote --tags --refs "$upstream" "refs/tags/${line}.*" |
   sed 's|.*refs/tags/||' |
-  grep -E "^${line//./\\.}(\.[0-9]+)?$" |
+  { grep -E "^${line//./\\.}(\.[0-9]+)?$" || true; } |
   sort -V | tail -1)
 
 newer_line=$(git ls-remote --tags --refs "$upstream" 'refs/tags/n[0-9]*.[0-9]*' |
   sed 's|.*refs/tags/||' |
-  grep -E '^n[0-9]+\.[0-9]+$' |
+  { grep -E '^n[0-9]+\.[0-9]+$' || true; } |
   sort -V | tail -1)
 if [ -n "$newer_line" ] && [ "$(printf '%s\n%s\n' "${line}" "${newer_line}" | sort -V | tail -1)" != "$line" ]; then
   echo "::notice::FFmpeg ${newer_line} is out; the bump job only follows the ${line} line, so moving to ${newer_line} is a manual bump."
