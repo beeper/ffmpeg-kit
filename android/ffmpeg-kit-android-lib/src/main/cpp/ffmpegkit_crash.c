@@ -61,13 +61,14 @@ static int nullFd = -1;
 
 static atomic_flag reporting = ATOMIC_FLAG_INIT;
 
-typedef struct {
+/* A copy, since the crashed thread's signal stack is reused once it stops waiting for the reporter */
+static struct {
     int signum;
-    const siginfo_t *info;
-    const ucontext_t *context;
-} Crash;
+    siginfo_t info;
+    ucontext_t context;
+} crash;
 
-/* The crashed thread writes a Crash pointer to requestPipe, and the reporter writes a byte to donePipe once the report is written */
+/* The crashed thread writes a byte to requestPipe once it has filled crash, and the reporter writes one to donePipe once the report is written */
 static int requestPipe[2] = {-1, -1};
 static int donePipe[2] = {-1, -1};
 static atomic_int reporterTid;
@@ -79,10 +80,11 @@ typedef struct {
     size_t length;
 } Line;
 
+/* Leaves room for the line's newline */
 static void append(Line *line, const char *text) {
     size_t length = strlen(text);
-    if (length > sizeof(line->data) - line->length) {
-        length = sizeof(line->data) - line->length;
+    if (length > sizeof(line->data) - 1 - line->length) {
+        length = sizeof(line->data) - 1 - line->length;
     }
     memcpy(line->data + line->length, text, length);
     line->length += length;
@@ -115,7 +117,7 @@ static void appendDecimal(Line *line, long value) {
 }
 
 static void writeLine(Line *line) {
-    append(line, "\n");
+    line->data[line->length++] = '\n';
     size_t written = 0;
     while (written < line->length) {
         const ssize_t result = write(reportFd, line->data + written, line->length - written);
@@ -310,13 +312,13 @@ static void writeReport(int signum, const siginfo_t *info, const ucontext_t *con
 static void *runReporter(void *argument) {
     atomic_store(&reporterTid, gettid());
     while (1) {
-        const Crash *crash;
-        if (read(requestPipe[0], &crash, sizeof(crash)) != sizeof(crash)) {
+        char request;
+        if (read(requestPipe[0], &request, 1) != 1) {
             continue;
         }
         if (sigsetjmp(reporterRecovery, 1) == 0) {
             reporterUnwinding = 1;
-            writeReport(crash->signum, crash->info, crash->context);
+            writeReport(crash.signum, &crash.info, &crash.context);
             reporterUnwinding = 0;
         } else {
             reporterUnwinding = 0;
@@ -331,9 +333,11 @@ static void *runReporter(void *argument) {
 }
 
 static void requestReport(int signum, const siginfo_t *info, const ucontext_t *context) {
-    const Crash crash = {.signum = signum, .info = info, .context = context};
-    const Crash *request = &crash;
-    if (write(requestPipe[1], &request, sizeof(request)) != sizeof(request)) {
+    crash.signum = signum;
+    memcpy(&crash.info, info, sizeof(crash.info));
+    memcpy(&crash.context, context, sizeof(crash.context));
+    const char request = 1;
+    if (write(requestPipe[1], &request, 1) != 1) {
         return;
     }
     // The reporter may block, e.g. on the loader lock if this thread crashed while holding it
