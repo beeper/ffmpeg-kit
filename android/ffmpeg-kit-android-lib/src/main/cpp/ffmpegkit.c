@@ -30,6 +30,7 @@
 #include "fftools_ffmpeg.h"
 #include "fftools_opt_common.h"
 #include "ffmpegkit.h"
+#include "ffmpegkit_crash.h"
 #include "ffprobekit.h"
 
 # define LogType 1
@@ -142,7 +143,8 @@ JNINativeMethod workerMethods[] = {
     {"getNativeBuildDate", "()Ljava/lang/String;", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_getNativeBuildDate},
     {"setNativeEnvironmentVariable", "(Ljava/lang/String;Ljava/lang/String;)I", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_setNativeEnvironmentVariable},
     {"ignoreNativeSignal", "(I)V", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_ignoreNativeSignal},
-    {"messagesInTransmit", "(J)I", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_messagesInTransmit}
+    {"messagesInTransmit", "(J)I", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_messagesInTransmit},
+    {"setNativeCrashReport", "(I)V", (void*) Java_com_arthenica_ffmpegkit_FFmpegKitWorker_setNativeCrashReport}
 };
 
 /** Forward declaration for function defined in fftools_ffmpeg.c */
@@ -750,7 +752,7 @@ jint JNI_OnLoad(JavaVM *vm, void *reserved) {
         return JNI_FALSE;
     }
 
-    if ((*env)->RegisterNatives(env, localWorkerClass, workerMethods, 13) < 0) {
+    if ((*env)->RegisterNatives(env, localWorkerClass, workerMethods, 14) < 0) {
         LOGE("OnLoad failed to RegisterNatives for class %s.\n", workerClassName);
         return JNI_FALSE;
     }
@@ -829,6 +831,10 @@ jint JNI_OnLoad(JavaVM *vm, void *reserved) {
     av_set_file_check(caller_file_check);
 
     enableNativeRedirection();
+
+    if (ffmpegkit_crash_init() < 0) {
+        LOGW("OnLoad failed to install the crash handlers.\n");
+    }
 
     return JNI_VERSION_1_6;
 }
@@ -1056,4 +1062,15 @@ JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_ignoreNative
  */
 JNIEXPORT int JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_messagesInTransmit(JNIEnv *env, jclass object, jlong id) {
     return atomic_load(&sessionInTransitMessageCountMap[id % SESSION_MAP_SIZE]);
+}
+
+/**
+ * Sets where a native crash during the current execution is reported to.
+ *
+ * @param env pointer to native method interface
+ * @param object reference to the class on which this method is invoked
+ * @param fd file descriptor that receives the report, or -1 to stop reporting
+ */
+JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_setNativeCrashReport(JNIEnv *env, jclass object, jint fd) {
+    ffmpegkit_crash_set_report_fd(fd);
 }

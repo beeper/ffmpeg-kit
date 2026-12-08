@@ -69,7 +69,7 @@ include $(BUILD_SHARED_LIBRARY)
 
 $(call import-module, cpu-features)
 
-MY_SRC_FILES := ffmpegkit.c ffprobekit.c ffmpegkit_exception.c fftools_cmdutils.c fftools_ffmpeg.c fftools_ffprobe.c fftools_ffmpeg_mux.c fftools_ffmpeg_mux_init.c fftools_ffmpeg_demux.c fftools_ffmpeg_dec.c fftools_ffmpeg_enc.c fftools_ffmpeg_sched.c fftools_ffmpeg_opt.c fftools_opt_common.c fftools_ffmpeg_hw.c fftools_ffmpeg_filter.c fftools_sync_queue.c fftools_thread_queue.c
+MY_SRC_FILES := ffmpegkit.c ffprobekit.c ffmpegkit_crash.c ffmpegkit_exception.c fftools_cmdutils.c fftools_ffmpeg.c fftools_ffprobe.c fftools_ffmpeg_mux.c fftools_ffmpeg_mux_init.c fftools_ffmpeg_demux.c fftools_ffmpeg_dec.c fftools_ffmpeg_enc.c fftools_ffmpeg_sched.c fftools_ffmpeg_opt.c fftools_opt_common.c fftools_ffmpeg_hw.c fftools_ffmpeg_filter.c fftools_sync_queue.c fftools_thread_queue.c
 MY_SRC_FILES += fftools_graph_graphprint.c fftools_resources_resman.c
 MY_SRC_FILES += fftools_textformat_avtextformat.c fftools_textformat_tf_compact.c fftools_textformat_tf_default.c fftools_textformat_tf_flat.c fftools_textformat_tf_ini.c fftools_textformat_tf_json.c fftools_textformat_tf_mermaid.c fftools_textformat_tf_xml.c fftools_textformat_tw_avio.c fftools_textformat_tw_buffer.c fftools_textformat_tw_stdout.c
 
