@@ -199,6 +199,9 @@ extern void addSessionToSessionHistory(id<Session> session);
 - (void)startRunning {
     _state = SessionStateRunning;
     _startTime = [NSDate date];
+
+    // A session waiting to run may have been evicted from the history; callbacks need it there.
+    addSessionToSessionHistory(self);
 }
 
 - (void)complete:(ReturnCode*)returnCode {
