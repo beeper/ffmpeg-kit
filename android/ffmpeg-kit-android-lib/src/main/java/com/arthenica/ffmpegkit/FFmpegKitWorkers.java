@@ -72,6 +72,8 @@ final class FFmpegKitWorkers {
 
     /** How long a dead worker's crash report may take to arrive */
     private static final long CRASH_REPORT_TIMEOUT_MILLIS = 1000;
+    /** Limits what a compromised worker can make this process buffer. A real report is far smaller. */
+    private static final int MAX_CRASH_REPORT_BYTES = 64 * 1024;
 
     private static final Object lock = new Object();
 
@@ -552,8 +554,9 @@ final class FFmpegKitWorkers {
         final long deadline = SystemClock.uptimeMillis() + CRASH_REPORT_TIMEOUT_MILLIS;
         try {
             long remaining;
-            while ((remaining = deadline - SystemClock.uptimeMillis()) > 0 && Os.poll(pollFds, (int) remaining) > 0) {
-                final int read = Os.read(crashReport.getFileDescriptor(), buffer, 0, buffer.length);
+            while (report.size() < MAX_CRASH_REPORT_BYTES && (remaining = deadline - SystemClock.uptimeMillis()) > 0
+                    && Os.poll(pollFds, (int) remaining) > 0) {
+                final int read = Os.read(crashReport.getFileDescriptor(), buffer, 0, Math.min(buffer.length, MAX_CRASH_REPORT_BYTES - report.size()));
                 if (read <= 0) {
                     break;
                 }

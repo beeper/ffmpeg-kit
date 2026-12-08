@@ -19,13 +19,23 @@
 
 /*
  * Android drops the tombstones of isolated processes, so a worker writes its own crash report.
- * The report uses debuggerd's backtrace format, so ndk-stack can symbolize it. Everything that
- * runs in the signal handler must be async-signal-safe.
+ * The report uses debuggerd's backtrace format, so ndk-stack can symbolize it.
+ *
+ * The crashed thread only hands its registers to a reporter thread and waits for it. Unwinding
+ * needs more stack than the crashed thread's signal stack has left, and it may fault on a
+ * corrupted stack. The reporter recovers from such a fault, which would otherwise kill the
+ * process before debuggerd runs. Everything both threads do during a crash must be
+ * async-signal-safe.
  */
+
+#define _GNU_SOURCE
 
 #include <elf.h>
 #include <fcntl.h>
 #include <link.h>
+#include <poll.h>
+#include <pthread.h>
+#include <setjmp.h>
 #include <signal.h>
 #include <stdatomic.h>
 #include <stdint.h>
@@ -38,6 +48,8 @@
 
 #define MAX_FRAMES 64
 #define MAX_BUILD_ID_SIZE 32
+#define REPORTER_STACK_SIZE (256 * 1024)
+#define REPORT_TIMEOUT_MILLIS 2000
 
 static const int crashSignals[] = {SIGABRT, SIGBUS, SIGFPE, SIGILL, SIGSEGV, SIGTRAP};
 
@@ -48,6 +60,19 @@ static int reportFd = -1;
 static int nullFd = -1;
 
 static atomic_flag reporting = ATOMIC_FLAG_INIT;
+
+typedef struct {
+    int signum;
+    const siginfo_t *info;
+    const ucontext_t *context;
+} Crash;
+
+/* The crashed thread writes a Crash pointer to requestPipe, and the reporter writes a byte to donePipe once the report is written */
+static int requestPipe[2] = {-1, -1};
+static int donePipe[2] = {-1, -1};
+static atomic_int reporterTid;
+static volatile sig_atomic_t reporterUnwinding;
+static sigjmp_buf reporterRecovery;
 
 typedef struct {
     char data[512];
@@ -282,9 +307,50 @@ static void writeReport(int signum, const siginfo_t *info, const ucontext_t *con
     }
 }
 
+static void *runReporter(void *argument) {
+    atomic_store(&reporterTid, gettid());
+    while (1) {
+        const Crash *crash;
+        if (read(requestPipe[0], &crash, sizeof(crash)) != sizeof(crash)) {
+            continue;
+        }
+        if (sigsetjmp(reporterRecovery, 1) == 0) {
+            reporterUnwinding = 1;
+            writeReport(crash->signum, crash->info, crash->context);
+            reporterUnwinding = 0;
+        } else {
+            reporterUnwinding = 0;
+            Line line = {.length = 0};
+            append(&line, "      (unwinding faulted)");
+            writeLine(&line);
+        }
+        const char done = 1;
+        write(donePipe[1], &done, 1);
+    }
+    return NULL;
+}
+
+static void requestReport(int signum, const siginfo_t *info, const ucontext_t *context) {
+    const Crash crash = {.signum = signum, .info = info, .context = context};
+    const Crash *request = &crash;
+    if (write(requestPipe[1], &request, sizeof(request)) != sizeof(request)) {
+        return;
+    }
+    // The reporter may block, e.g. on the loader lock if this thread crashed while holding it
+    struct pollfd done = {.fd = donePipe[0], .events = POLLIN};
+    if (poll(&done, 1, REPORT_TIMEOUT_MILLIS) == 1) {
+        char byte;
+        read(donePipe[0], &byte, 1);
+    }
+}
+
 static void handleCrash(int signum, siginfo_t *info, void *context) {
+    if (reporterUnwinding && gettid() == atomic_load(&reporterTid)) {
+        siglongjmp(reporterRecovery, 1);
+    }
+
     if (!atomic_flag_test_and_set(&reporting)) {
-        writeReport(signum, info, context);
+        requestReport(signum, info, context);
     }
 
     sigaction(signum, &previousActions[signum], NULL);
@@ -300,9 +366,21 @@ int ffmpegkit_crash_init(void) {
         return -1;
     }
     reportFd = fcntl(nullFd, F_DUPFD_CLOEXEC, 0);
-    if (reportFd < 0) {
+    if (reportFd < 0 || pipe2(requestPipe, O_CLOEXEC) < 0 || pipe2(donePipe, O_CLOEXEC) < 0) {
         return -1;
     }
+
+    pthread_attr_t attributes;
+    pthread_t reporter;
+    pthread_attr_init(&attributes);
+    pthread_attr_setstacksize(&attributes, REPORTER_STACK_SIZE);
+    pthread_attr_setdetachstate(&attributes, PTHREAD_CREATE_DETACHED);
+    const int created = pthread_create(&reporter, &attributes, runReporter, NULL);
+    pthread_attr_destroy(&attributes);
+    if (created != 0) {
+        return -1;
+    }
+    pthread_setname_np(reporter, "ffmpegkit-crash");
 
     struct sigaction action;
     memset(&action, 0, sizeof(action));
