@@ -115,6 +115,27 @@ jobs:
           done
           exit $status
 
+      # Apps strip the libraries when packaging them. Crash backtraces are symbolized with the
+      # unstripped libraries, matched by build ID.
+      - name: check the debug info
+        run: |
+          readelf=$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf
+          dir=$(mktemp -d)
+          unzip -q "$AAR" 'jni/*' -d "$dir"
+          status=0
+          shopt -s failglob
+          for so in "$dir"/jni/*/libav*.so "$dir"/jni/*/libsw*.so "$dir"/jni/*/libffmpegkit*.so; do
+            if ! "$readelf" -n "$so" | grep -q 'Build ID'; then
+              echo "::error::${so#"$dir"/jni/} has no build ID"
+              status=1
+            fi
+            if ! "$readelf" -SW "$so" | grep -q '\.debug_line '; then
+              echo "::error::${so#"$dir"/jni/} has no line tables"
+              status=1
+            fi
+          done
+          exit $status
+
       - name: show the ffmpeg version
         run: |
           dir=$(mktemp -d)

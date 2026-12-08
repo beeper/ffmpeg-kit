@@ -360,9 +360,9 @@ if [[ -z ${FFMPEG_KIT_DEBUG} ]]; then
 
   # SET LTO FLAGS
   if [[ -z ${NO_LINK_TIME_OPTIMIZATION} ]]; then
-    DEBUG_OPTIONS="--disable-debug --enable-lto"
+    DEBUG_OPTIONS="--disable-debug --disable-stripping --enable-lto"
   else
-    DEBUG_OPTIONS="--disable-debug --disable-lto"
+    DEBUG_OPTIONS="--disable-debug --disable-stripping --disable-lto"
   fi
 else
   DEBUG_OPTIONS="--enable-debug --disable-stripping"

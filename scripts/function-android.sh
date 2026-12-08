@@ -92,6 +92,8 @@ APP_PLATFORM := android-${API}
 APP_CFLAGS := -O3 -DANDROID ${LTS_BUILD_FLAG}${BUILD_DATE} -Wall -Wno-deprecated-declarations -Wno-pointer-sign -Wno-switch -Wno-unused-result -Wno-unused-variable
 
 APP_LDFLAGS := "-Wl,-z,max-page-size=16384,--hash-style=both"
+
+APP_STRIP_MODE := none
 EOF
 }
 
@@ -274,7 +276,7 @@ get_size_optimization_cflags() {
   arm-v7a | arm-v7a-neon)
     case $1 in
     ffmpeg)
-      ARCH_OPTIMIZATION="${LINK_TIME_OPTIMIZATION_FLAGS} -O2 -ffunction-sections -fdata-sections"
+      ARCH_OPTIMIZATION="${LINK_TIME_OPTIMIZATION_FLAGS} -O2 -gline-tables-only -ffunction-sections -fdata-sections"
       ;;
     *)
       ARCH_OPTIMIZATION="-Os -ffunction-sections -fdata-sections"
@@ -284,7 +286,7 @@ get_size_optimization_cflags() {
   arm64-v8a)
     case $1 in
     ffmpeg)
-      ARCH_OPTIMIZATION="${LINK_TIME_OPTIMIZATION_FLAGS} -fuse-ld=lld -O2 -ffunction-sections -fdata-sections"
+      ARCH_OPTIMIZATION="${LINK_TIME_OPTIMIZATION_FLAGS} -fuse-ld=lld -O2 -gline-tables-only -ffunction-sections -fdata-sections"
       ;;
     *)
       ARCH_OPTIMIZATION="-Os -ffunction-sections -fdata-sections"
@@ -294,7 +296,7 @@ get_size_optimization_cflags() {
   x86 | x86-64)
     case $1 in
     ffmpeg)
-      ARCH_OPTIMIZATION="${LINK_TIME_OPTIMIZATION_FLAGS} -Os -ffunction-sections -fdata-sections"
+      ARCH_OPTIMIZATION="${LINK_TIME_OPTIMIZATION_FLAGS} -Os -gline-tables-only -ffunction-sections -fdata-sections"
       ;;
     *)
       ARCH_OPTIMIZATION="-Os -ffunction-sections -fdata-sections"
@@ -485,7 +487,7 @@ get_ldflags() {
   fi
   local COMMON_LINKED_LIBS=$(get_common_linked_libraries "$1")
 
-  echo "${ARCH_FLAGS} ${OPTIMIZATION_FLAGS} ${COMMON_LINKED_LIBS} -Wl,-z,max-page-size=16384,--hash-style=both -Wl,--exclude-libs,libgcc.a -Wl,--exclude-libs,libunwind.a"
+  echo "${ARCH_FLAGS} ${OPTIMIZATION_FLAGS} ${COMMON_LINKED_LIBS} -Wl,-z,max-page-size=16384,--hash-style=both,--build-id=sha1 -Wl,--exclude-libs,libgcc.a -Wl,--exclude-libs,libunwind.a"
 }
 
 create_mason_cross_file() {
