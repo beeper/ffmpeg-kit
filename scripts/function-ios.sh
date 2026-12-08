@@ -220,7 +220,7 @@ get_app_specific_cflags() {
   libwebp | xvidcore)
     APP_FLAGS="-fno-common -DPIC"
     ;;
-  openh264 | openssl | x265)
+  libvpx | openh264 | openssl | x265)
     APP_FLAGS="-Wno-unused-function"
     ;;
   sdl)
