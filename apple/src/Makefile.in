@@ -147,16 +147,31 @@ am_libffmpegkit_la_OBJECTS = libffmpegkit_la-AbstractSession.lo \
 	libffmpegkit_la-ffmpegkit_exception.lo \
 	libffmpegkit_la-fftools_cmdutils.lo \
 	libffmpegkit_la-fftools_ffmpeg.lo \
+	libffmpegkit_la-fftools_ffmpeg_dec.lo \
 	libffmpegkit_la-fftools_ffmpeg_demux.lo \
+	libffmpegkit_la-fftools_ffmpeg_enc.lo \
 	libffmpegkit_la-fftools_ffmpeg_filter.lo \
 	libffmpegkit_la-fftools_ffmpeg_hw.lo \
 	libffmpegkit_la-fftools_ffmpeg_mux.lo \
 	libffmpegkit_la-fftools_ffmpeg_mux_init.lo \
 	libffmpegkit_la-fftools_ffmpeg_opt.lo \
+	libffmpegkit_la-fftools_ffmpeg_sched.lo \
 	libffmpegkit_la-fftools_ffprobe.lo \
-	libffmpegkit_la-fftools_objpool.lo \
+	libffmpegkit_la-fftools_graph_graphprint.lo \
 	libffmpegkit_la-fftools_opt_common.lo \
+	libffmpegkit_la-fftools_resources_resman.lo \
 	libffmpegkit_la-fftools_sync_queue.lo \
+	libffmpegkit_la-fftools_textformat_avtextformat.lo \
+	libffmpegkit_la-fftools_textformat_tf_compact.lo \
+	libffmpegkit_la-fftools_textformat_tf_default.lo \
+	libffmpegkit_la-fftools_textformat_tf_flat.lo \
+	libffmpegkit_la-fftools_textformat_tf_ini.lo \
+	libffmpegkit_la-fftools_textformat_tf_json.lo \
+	libffmpegkit_la-fftools_textformat_tf_mermaid.lo \
+	libffmpegkit_la-fftools_textformat_tf_xml.lo \
+	libffmpegkit_la-fftools_textformat_tw_avio.lo \
+	libffmpegkit_la-fftools_textformat_tw_buffer.lo \
+	libffmpegkit_la-fftools_textformat_tw_stdout.lo \
 	libffmpegkit_la-fftools_thread_queue.lo
 libffmpegkit_la_OBJECTS = $(am_libffmpegkit_la_OBJECTS)
 AM_V_lt = $(am__v_lt_@AM_V@)
@@ -202,16 +217,31 @@ am__depfiles_remade = ./$(DEPDIR)/libffmpegkit_la-AbstractSession.Plo \
 	./$(DEPDIR)/libffmpegkit_la-ffmpegkit_exception.Plo \
 	./$(DEPDIR)/libffmpegkit_la-fftools_cmdutils.Plo \
 	./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg.Plo \
+	./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_dec.Plo \
 	./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_demux.Plo \
+	./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_enc.Plo \
 	./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_filter.Plo \
 	./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_hw.Plo \
 	./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_mux.Plo \
 	./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_mux_init.Plo \
 	./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_opt.Plo \
+	./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_sched.Plo \
 	./$(DEPDIR)/libffmpegkit_la-fftools_ffprobe.Plo \
-	./$(DEPDIR)/libffmpegkit_la-fftools_objpool.Plo \
+	./$(DEPDIR)/libffmpegkit_la-fftools_graph_graphprint.Plo \
 	./$(DEPDIR)/libffmpegkit_la-fftools_opt_common.Plo \
+	./$(DEPDIR)/libffmpegkit_la-fftools_resources_resman.Plo \
 	./$(DEPDIR)/libffmpegkit_la-fftools_sync_queue.Plo \
+	./$(DEPDIR)/libffmpegkit_la-fftools_textformat_avtextformat.Plo \
+	./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_compact.Plo \
+	./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_default.Plo \
+	./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_flat.Plo \
+	./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_ini.Plo \
+	./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_json.Plo \
+	./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_mermaid.Plo \
+	./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_xml.Plo \
+	./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tw_avio.Plo \
+	./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tw_buffer.Plo \
+	./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tw_stdout.Plo \
 	./$(DEPDIR)/libffmpegkit_la-fftools_thread_queue.Plo
 am__mv = mv -f
 COMPILE = $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) \
@@ -425,16 +455,31 @@ libffmpegkit_la_SOURCES = \
     ffmpegkit_exception.m \
     fftools_cmdutils.c \
     fftools_ffmpeg.c \
+    fftools_ffmpeg_dec.c \
     fftools_ffmpeg_demux.c \
+    fftools_ffmpeg_enc.c \
     fftools_ffmpeg_filter.c \
     fftools_ffmpeg_hw.c \
     fftools_ffmpeg_mux.c \
     fftools_ffmpeg_mux_init.c \
     fftools_ffmpeg_opt.c \
+    fftools_ffmpeg_sched.c \
     fftools_ffprobe.c \
-    fftools_objpool.c \
+    fftools_graph_graphprint.c \
     fftools_opt_common.c \
+    fftools_resources_resman.c \
     fftools_sync_queue.c \
+    fftools_textformat_avtextformat.c \
+    fftools_textformat_tf_compact.c \
+    fftools_textformat_tf_default.c \
+    fftools_textformat_tf_flat.c \
+    fftools_textformat_tf_ini.c \
+    fftools_textformat_tf_json.c \
+    fftools_textformat_tf_mermaid.c \
+    fftools_textformat_tf_xml.c \
+    fftools_textformat_tw_avio.c \
+    fftools_textformat_tw_buffer.c \
+    fftools_textformat_tw_stdout.c \
     fftools_thread_queue.c
 
 include_HEADERS = \
@@ -468,8 +513,9 @@ include_HEADERS = \
     fftools_cmdutils.h \
     fftools_ffmpeg.h \
     fftools_ffmpeg_mux.h \
+    fftools_ffmpeg_sched.h \
+    fftools_ffmpeg_utils.h \
     fftools_fopen_utf8.h \
-    fftools_objpool.h \
     fftools_opt_common.h \
     fftools_sync_queue.h \
     fftools_thread_queue.h
@@ -576,16 +622,31 @@ distclean-compile:
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-ffmpegkit_exception.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_cmdutils.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_dec.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_demux.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_enc.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_filter.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_hw.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_mux.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_mux_init.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_opt.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_sched.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_ffprobe.Plo@am__quote@ # am--include-marker
-@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_objpool.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_graph_graphprint.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_opt_common.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_resources_resman.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_sync_queue.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_textformat_avtextformat.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_compact.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_default.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_flat.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_ini.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_json.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_mermaid.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_xml.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tw_avio.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tw_buffer.Plo@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tw_stdout.Plo@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/libffmpegkit_la-fftools_thread_queue.Plo@am__quote@ # am--include-marker
 
 $(am__depfiles_remade):
@@ -632,12 +693,26 @@ libffmpegkit_la-fftools_ffmpeg.lo: fftools_ffmpeg.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -c -o libffmpegkit_la-fftools_ffmpeg.lo `test -f 'fftools_ffmpeg.c' || echo '$(srcdir)/'`fftools_ffmpeg.c
 
+libffmpegkit_la-fftools_ffmpeg_dec.lo: fftools_ffmpeg_dec.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -MT libffmpegkit_la-fftools_ffmpeg_dec.lo -MD -MP -MF $(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_dec.Tpo -c -o libffmpegkit_la-fftools_ffmpeg_dec.lo `test -f 'fftools_ffmpeg_dec.c' || echo '$(srcdir)/'`fftools_ffmpeg_dec.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_dec.Tpo $(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_dec.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='fftools_ffmpeg_dec.c' object='libffmpegkit_la-fftools_ffmpeg_dec.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -c -o libffmpegkit_la-fftools_ffmpeg_dec.lo `test -f 'fftools_ffmpeg_dec.c' || echo '$(srcdir)/'`fftools_ffmpeg_dec.c
+
 libffmpegkit_la-fftools_ffmpeg_demux.lo: fftools_ffmpeg_demux.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -MT libffmpegkit_la-fftools_ffmpeg_demux.lo -MD -MP -MF $(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_demux.Tpo -c -o libffmpegkit_la-fftools_ffmpeg_demux.lo `test -f 'fftools_ffmpeg_demux.c' || echo '$(srcdir)/'`fftools_ffmpeg_demux.c
 @am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_demux.Tpo $(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_demux.Plo
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='fftools_ffmpeg_demux.c' object='libffmpegkit_la-fftools_ffmpeg_demux.lo' libtool=yes @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -c -o libffmpegkit_la-fftools_ffmpeg_demux.lo `test -f 'fftools_ffmpeg_demux.c' || echo '$(srcdir)/'`fftools_ffmpeg_demux.c
+
+libffmpegkit_la-fftools_ffmpeg_enc.lo: fftools_ffmpeg_enc.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -MT libffmpegkit_la-fftools_ffmpeg_enc.lo -MD -MP -MF $(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_enc.Tpo -c -o libffmpegkit_la-fftools_ffmpeg_enc.lo `test -f 'fftools_ffmpeg_enc.c' || echo '$(srcdir)/'`fftools_ffmpeg_enc.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_enc.Tpo $(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_enc.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='fftools_ffmpeg_enc.c' object='libffmpegkit_la-fftools_ffmpeg_enc.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -c -o libffmpegkit_la-fftools_ffmpeg_enc.lo `test -f 'fftools_ffmpeg_enc.c' || echo '$(srcdir)/'`fftools_ffmpeg_enc.c
 
 libffmpegkit_la-fftools_ffmpeg_filter.lo: fftools_ffmpeg_filter.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -MT libffmpegkit_la-fftools_ffmpeg_filter.lo -MD -MP -MF $(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_filter.Tpo -c -o libffmpegkit_la-fftools_ffmpeg_filter.lo `test -f 'fftools_ffmpeg_filter.c' || echo '$(srcdir)/'`fftools_ffmpeg_filter.c
@@ -674,6 +749,13 @@ libffmpegkit_la-fftools_ffmpeg_opt.lo: fftools_ffmpeg_opt.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -c -o libffmpegkit_la-fftools_ffmpeg_opt.lo `test -f 'fftools_ffmpeg_opt.c' || echo '$(srcdir)/'`fftools_ffmpeg_opt.c
 
+libffmpegkit_la-fftools_ffmpeg_sched.lo: fftools_ffmpeg_sched.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -MT libffmpegkit_la-fftools_ffmpeg_sched.lo -MD -MP -MF $(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_sched.Tpo -c -o libffmpegkit_la-fftools_ffmpeg_sched.lo `test -f 'fftools_ffmpeg_sched.c' || echo '$(srcdir)/'`fftools_ffmpeg_sched.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_sched.Tpo $(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_sched.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='fftools_ffmpeg_sched.c' object='libffmpegkit_la-fftools_ffmpeg_sched.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -c -o libffmpegkit_la-fftools_ffmpeg_sched.lo `test -f 'fftools_ffmpeg_sched.c' || echo '$(srcdir)/'`fftools_ffmpeg_sched.c
+
 libffmpegkit_la-fftools_ffprobe.lo: fftools_ffprobe.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -MT libffmpegkit_la-fftools_ffprobe.lo -MD -MP -MF $(DEPDIR)/libffmpegkit_la-fftools_ffprobe.Tpo -c -o libffmpegkit_la-fftools_ffprobe.lo `test -f 'fftools_ffprobe.c' || echo '$(srcdir)/'`fftools_ffprobe.c
 @am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libffmpegkit_la-fftools_ffprobe.Tpo $(DEPDIR)/libffmpegkit_la-fftools_ffprobe.Plo
@@ -681,12 +763,12 @@ libffmpegkit_la-fftools_ffprobe.lo: fftools_ffprobe.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -c -o libffmpegkit_la-fftools_ffprobe.lo `test -f 'fftools_ffprobe.c' || echo '$(srcdir)/'`fftools_ffprobe.c
 
-libffmpegkit_la-fftools_objpool.lo: fftools_objpool.c
-@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -MT libffmpegkit_la-fftools_objpool.lo -MD -MP -MF $(DEPDIR)/libffmpegkit_la-fftools_objpool.Tpo -c -o libffmpegkit_la-fftools_objpool.lo `test -f 'fftools_objpool.c' || echo '$(srcdir)/'`fftools_objpool.c
-@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libffmpegkit_la-fftools_objpool.Tpo $(DEPDIR)/libffmpegkit_la-fftools_objpool.Plo
-@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='fftools_objpool.c' object='libffmpegkit_la-fftools_objpool.lo' libtool=yes @AMDEPBACKSLASH@
+libffmpegkit_la-fftools_graph_graphprint.lo: fftools_graph_graphprint.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -MT libffmpegkit_la-fftools_graph_graphprint.lo -MD -MP -MF $(DEPDIR)/libffmpegkit_la-fftools_graph_graphprint.Tpo -c -o libffmpegkit_la-fftools_graph_graphprint.lo `test -f 'fftools_graph_graphprint.c' || echo '$(srcdir)/'`fftools_graph_graphprint.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libffmpegkit_la-fftools_graph_graphprint.Tpo $(DEPDIR)/libffmpegkit_la-fftools_graph_graphprint.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='fftools_graph_graphprint.c' object='libffmpegkit_la-fftools_graph_graphprint.lo' libtool=yes @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
-@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -c -o libffmpegkit_la-fftools_objpool.lo `test -f 'fftools_objpool.c' || echo '$(srcdir)/'`fftools_objpool.c
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -c -o libffmpegkit_la-fftools_graph_graphprint.lo `test -f 'fftools_graph_graphprint.c' || echo '$(srcdir)/'`fftools_graph_graphprint.c
 
 libffmpegkit_la-fftools_opt_common.lo: fftools_opt_common.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -MT libffmpegkit_la-fftools_opt_common.lo -MD -MP -MF $(DEPDIR)/libffmpegkit_la-fftools_opt_common.Tpo -c -o libffmpegkit_la-fftools_opt_common.lo `test -f 'fftools_opt_common.c' || echo '$(srcdir)/'`fftools_opt_common.c
@@ -695,12 +777,96 @@ libffmpegkit_la-fftools_opt_common.lo: fftools_opt_common.c
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -c -o libffmpegkit_la-fftools_opt_common.lo `test -f 'fftools_opt_common.c' || echo '$(srcdir)/'`fftools_opt_common.c
 
+libffmpegkit_la-fftools_resources_resman.lo: fftools_resources_resman.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -MT libffmpegkit_la-fftools_resources_resman.lo -MD -MP -MF $(DEPDIR)/libffmpegkit_la-fftools_resources_resman.Tpo -c -o libffmpegkit_la-fftools_resources_resman.lo `test -f 'fftools_resources_resman.c' || echo '$(srcdir)/'`fftools_resources_resman.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libffmpegkit_la-fftools_resources_resman.Tpo $(DEPDIR)/libffmpegkit_la-fftools_resources_resman.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='fftools_resources_resman.c' object='libffmpegkit_la-fftools_resources_resman.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -c -o libffmpegkit_la-fftools_resources_resman.lo `test -f 'fftools_resources_resman.c' || echo '$(srcdir)/'`fftools_resources_resman.c
+
 libffmpegkit_la-fftools_sync_queue.lo: fftools_sync_queue.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -MT libffmpegkit_la-fftools_sync_queue.lo -MD -MP -MF $(DEPDIR)/libffmpegkit_la-fftools_sync_queue.Tpo -c -o libffmpegkit_la-fftools_sync_queue.lo `test -f 'fftools_sync_queue.c' || echo '$(srcdir)/'`fftools_sync_queue.c
 @am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libffmpegkit_la-fftools_sync_queue.Tpo $(DEPDIR)/libffmpegkit_la-fftools_sync_queue.Plo
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='fftools_sync_queue.c' object='libffmpegkit_la-fftools_sync_queue.lo' libtool=yes @AMDEPBACKSLASH@
 @AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
 @am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -c -o libffmpegkit_la-fftools_sync_queue.lo `test -f 'fftools_sync_queue.c' || echo '$(srcdir)/'`fftools_sync_queue.c
+
+libffmpegkit_la-fftools_textformat_avtextformat.lo: fftools_textformat_avtextformat.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -MT libffmpegkit_la-fftools_textformat_avtextformat.lo -MD -MP -MF $(DEPDIR)/libffmpegkit_la-fftools_textformat_avtextformat.Tpo -c -o libffmpegkit_la-fftools_textformat_avtextformat.lo `test -f 'fftools_textformat_avtextformat.c' || echo '$(srcdir)/'`fftools_textformat_avtextformat.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libffmpegkit_la-fftools_textformat_avtextformat.Tpo $(DEPDIR)/libffmpegkit_la-fftools_textformat_avtextformat.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='fftools_textformat_avtextformat.c' object='libffmpegkit_la-fftools_textformat_avtextformat.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -c -o libffmpegkit_la-fftools_textformat_avtextformat.lo `test -f 'fftools_textformat_avtextformat.c' || echo '$(srcdir)/'`fftools_textformat_avtextformat.c
+
+libffmpegkit_la-fftools_textformat_tf_compact.lo: fftools_textformat_tf_compact.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -MT libffmpegkit_la-fftools_textformat_tf_compact.lo -MD -MP -MF $(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_compact.Tpo -c -o libffmpegkit_la-fftools_textformat_tf_compact.lo `test -f 'fftools_textformat_tf_compact.c' || echo '$(srcdir)/'`fftools_textformat_tf_compact.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_compact.Tpo $(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_compact.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='fftools_textformat_tf_compact.c' object='libffmpegkit_la-fftools_textformat_tf_compact.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -c -o libffmpegkit_la-fftools_textformat_tf_compact.lo `test -f 'fftools_textformat_tf_compact.c' || echo '$(srcdir)/'`fftools_textformat_tf_compact.c
+
+libffmpegkit_la-fftools_textformat_tf_default.lo: fftools_textformat_tf_default.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -MT libffmpegkit_la-fftools_textformat_tf_default.lo -MD -MP -MF $(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_default.Tpo -c -o libffmpegkit_la-fftools_textformat_tf_default.lo `test -f 'fftools_textformat_tf_default.c' || echo '$(srcdir)/'`fftools_textformat_tf_default.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_default.Tpo $(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_default.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='fftools_textformat_tf_default.c' object='libffmpegkit_la-fftools_textformat_tf_default.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -c -o libffmpegkit_la-fftools_textformat_tf_default.lo `test -f 'fftools_textformat_tf_default.c' || echo '$(srcdir)/'`fftools_textformat_tf_default.c
+
+libffmpegkit_la-fftools_textformat_tf_flat.lo: fftools_textformat_tf_flat.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -MT libffmpegkit_la-fftools_textformat_tf_flat.lo -MD -MP -MF $(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_flat.Tpo -c -o libffmpegkit_la-fftools_textformat_tf_flat.lo `test -f 'fftools_textformat_tf_flat.c' || echo '$(srcdir)/'`fftools_textformat_tf_flat.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_flat.Tpo $(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_flat.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='fftools_textformat_tf_flat.c' object='libffmpegkit_la-fftools_textformat_tf_flat.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -c -o libffmpegkit_la-fftools_textformat_tf_flat.lo `test -f 'fftools_textformat_tf_flat.c' || echo '$(srcdir)/'`fftools_textformat_tf_flat.c
+
+libffmpegkit_la-fftools_textformat_tf_ini.lo: fftools_textformat_tf_ini.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -MT libffmpegkit_la-fftools_textformat_tf_ini.lo -MD -MP -MF $(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_ini.Tpo -c -o libffmpegkit_la-fftools_textformat_tf_ini.lo `test -f 'fftools_textformat_tf_ini.c' || echo '$(srcdir)/'`fftools_textformat_tf_ini.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_ini.Tpo $(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_ini.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='fftools_textformat_tf_ini.c' object='libffmpegkit_la-fftools_textformat_tf_ini.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -c -o libffmpegkit_la-fftools_textformat_tf_ini.lo `test -f 'fftools_textformat_tf_ini.c' || echo '$(srcdir)/'`fftools_textformat_tf_ini.c
+
+libffmpegkit_la-fftools_textformat_tf_json.lo: fftools_textformat_tf_json.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -MT libffmpegkit_la-fftools_textformat_tf_json.lo -MD -MP -MF $(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_json.Tpo -c -o libffmpegkit_la-fftools_textformat_tf_json.lo `test -f 'fftools_textformat_tf_json.c' || echo '$(srcdir)/'`fftools_textformat_tf_json.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_json.Tpo $(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_json.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='fftools_textformat_tf_json.c' object='libffmpegkit_la-fftools_textformat_tf_json.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -c -o libffmpegkit_la-fftools_textformat_tf_json.lo `test -f 'fftools_textformat_tf_json.c' || echo '$(srcdir)/'`fftools_textformat_tf_json.c
+
+libffmpegkit_la-fftools_textformat_tf_mermaid.lo: fftools_textformat_tf_mermaid.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -MT libffmpegkit_la-fftools_textformat_tf_mermaid.lo -MD -MP -MF $(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_mermaid.Tpo -c -o libffmpegkit_la-fftools_textformat_tf_mermaid.lo `test -f 'fftools_textformat_tf_mermaid.c' || echo '$(srcdir)/'`fftools_textformat_tf_mermaid.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_mermaid.Tpo $(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_mermaid.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='fftools_textformat_tf_mermaid.c' object='libffmpegkit_la-fftools_textformat_tf_mermaid.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -c -o libffmpegkit_la-fftools_textformat_tf_mermaid.lo `test -f 'fftools_textformat_tf_mermaid.c' || echo '$(srcdir)/'`fftools_textformat_tf_mermaid.c
+
+libffmpegkit_la-fftools_textformat_tf_xml.lo: fftools_textformat_tf_xml.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -MT libffmpegkit_la-fftools_textformat_tf_xml.lo -MD -MP -MF $(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_xml.Tpo -c -o libffmpegkit_la-fftools_textformat_tf_xml.lo `test -f 'fftools_textformat_tf_xml.c' || echo '$(srcdir)/'`fftools_textformat_tf_xml.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_xml.Tpo $(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_xml.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='fftools_textformat_tf_xml.c' object='libffmpegkit_la-fftools_textformat_tf_xml.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -c -o libffmpegkit_la-fftools_textformat_tf_xml.lo `test -f 'fftools_textformat_tf_xml.c' || echo '$(srcdir)/'`fftools_textformat_tf_xml.c
+
+libffmpegkit_la-fftools_textformat_tw_avio.lo: fftools_textformat_tw_avio.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -MT libffmpegkit_la-fftools_textformat_tw_avio.lo -MD -MP -MF $(DEPDIR)/libffmpegkit_la-fftools_textformat_tw_avio.Tpo -c -o libffmpegkit_la-fftools_textformat_tw_avio.lo `test -f 'fftools_textformat_tw_avio.c' || echo '$(srcdir)/'`fftools_textformat_tw_avio.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libffmpegkit_la-fftools_textformat_tw_avio.Tpo $(DEPDIR)/libffmpegkit_la-fftools_textformat_tw_avio.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='fftools_textformat_tw_avio.c' object='libffmpegkit_la-fftools_textformat_tw_avio.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -c -o libffmpegkit_la-fftools_textformat_tw_avio.lo `test -f 'fftools_textformat_tw_avio.c' || echo '$(srcdir)/'`fftools_textformat_tw_avio.c
+
+libffmpegkit_la-fftools_textformat_tw_buffer.lo: fftools_textformat_tw_buffer.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -MT libffmpegkit_la-fftools_textformat_tw_buffer.lo -MD -MP -MF $(DEPDIR)/libffmpegkit_la-fftools_textformat_tw_buffer.Tpo -c -o libffmpegkit_la-fftools_textformat_tw_buffer.lo `test -f 'fftools_textformat_tw_buffer.c' || echo '$(srcdir)/'`fftools_textformat_tw_buffer.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libffmpegkit_la-fftools_textformat_tw_buffer.Tpo $(DEPDIR)/libffmpegkit_la-fftools_textformat_tw_buffer.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='fftools_textformat_tw_buffer.c' object='libffmpegkit_la-fftools_textformat_tw_buffer.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -c -o libffmpegkit_la-fftools_textformat_tw_buffer.lo `test -f 'fftools_textformat_tw_buffer.c' || echo '$(srcdir)/'`fftools_textformat_tw_buffer.c
+
+libffmpegkit_la-fftools_textformat_tw_stdout.lo: fftools_textformat_tw_stdout.c
+@am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -MT libffmpegkit_la-fftools_textformat_tw_stdout.lo -MD -MP -MF $(DEPDIR)/libffmpegkit_la-fftools_textformat_tw_stdout.Tpo -c -o libffmpegkit_la-fftools_textformat_tw_stdout.lo `test -f 'fftools_textformat_tw_stdout.c' || echo '$(srcdir)/'`fftools_textformat_tw_stdout.c
+@am__fastdepCC_TRUE@	$(AM_V_at)$(am__mv) $(DEPDIR)/libffmpegkit_la-fftools_textformat_tw_stdout.Tpo $(DEPDIR)/libffmpegkit_la-fftools_textformat_tw_stdout.Plo
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	$(AM_V_CC)source='fftools_textformat_tw_stdout.c' object='libffmpegkit_la-fftools_textformat_tw_stdout.lo' libtool=yes @AMDEPBACKSLASH@
+@AMDEP_TRUE@@am__fastdepCC_FALSE@	DEPDIR=$(DEPDIR) $(CCDEPMODE) $(depcomp) @AMDEPBACKSLASH@
+@am__fastdepCC_FALSE@	$(AM_V_CC@am__nodep@)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -c -o libffmpegkit_la-fftools_textformat_tw_stdout.lo `test -f 'fftools_textformat_tw_stdout.c' || echo '$(srcdir)/'`fftools_textformat_tw_stdout.c
 
 libffmpegkit_la-fftools_thread_queue.lo: fftools_thread_queue.c
 @am__fastdepCC_TRUE@	$(AM_V_CC)$(LIBTOOL) $(AM_V_lt) --tag=CC $(AM_LIBTOOLFLAGS) $(LIBTOOLFLAGS) --mode=compile $(CC) $(DEFS) $(DEFAULT_INCLUDES) $(INCLUDES) $(AM_CPPFLAGS) $(CPPFLAGS) $(libffmpegkit_la_CFLAGS) $(CFLAGS) -MT libffmpegkit_la-fftools_thread_queue.lo -MD -MP -MF $(DEPDIR)/libffmpegkit_la-fftools_thread_queue.Tpo -c -o libffmpegkit_la-fftools_thread_queue.lo `test -f 'fftools_thread_queue.c' || echo '$(srcdir)/'`fftools_thread_queue.c
@@ -1033,16 +1199,31 @@ distclean: distclean-am
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-ffmpegkit_exception.Plo
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_cmdutils.Plo
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_dec.Plo
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_demux.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_enc.Plo
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_filter.Plo
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_hw.Plo
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_mux.Plo
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_mux_init.Plo
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_opt.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_sched.Plo
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_ffprobe.Plo
-	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_objpool.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_graph_graphprint.Plo
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_opt_common.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_resources_resman.Plo
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_sync_queue.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_textformat_avtextformat.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_compact.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_default.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_flat.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_ini.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_json.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_mermaid.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_xml.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tw_avio.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tw_buffer.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tw_stdout.Plo
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_thread_queue.Plo
 	-rm -f Makefile
 distclean-am: clean-am distclean-compile distclean-generic \
@@ -1109,16 +1290,31 @@ maintainer-clean: maintainer-clean-am
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-ffmpegkit_exception.Plo
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_cmdutils.Plo
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_dec.Plo
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_demux.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_enc.Plo
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_filter.Plo
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_hw.Plo
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_mux.Plo
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_mux_init.Plo
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_opt.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_ffmpeg_sched.Plo
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_ffprobe.Plo
-	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_objpool.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_graph_graphprint.Plo
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_opt_common.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_resources_resman.Plo
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_sync_queue.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_textformat_avtextformat.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_compact.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_default.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_flat.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_ini.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_json.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_mermaid.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tf_xml.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tw_avio.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tw_buffer.Plo
+	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_textformat_tw_stdout.Plo
 	-rm -f ./$(DEPDIR)/libffmpegkit_la-fftools_thread_queue.Plo
 	-rm -f Makefile
 maintainer-clean-am: distclean-am maintainer-clean-generic
