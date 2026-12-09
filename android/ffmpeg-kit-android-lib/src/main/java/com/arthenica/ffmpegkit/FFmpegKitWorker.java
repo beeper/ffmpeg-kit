@@ -29,8 +29,6 @@ import android.os.RemoteException;
 import android.os.SystemClock;
 import android.system.OsConstants;
 
-import com.arthenica.smartexception.java.Exceptions;
-
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -364,7 +362,7 @@ public abstract class FFmpegKitWorker extends Service {
                 return fd;
             }
         } catch (final Exception e) {
-            android.util.Log.e(FFmpegKitConfig.TAG, String.format("Failed to open SAF id: %d.%s", safId, Exceptions.getStackTraceString(e)));
+            android.util.Log.e(FFmpegKitConfig.TAG, String.format("Failed to open SAF id: %d.%s", safId, StackTraces.toString(e)));
         }
 
         return 0;
@@ -390,7 +388,7 @@ public abstract class FFmpegKitWorker extends Service {
             parcelFileDescriptor.close();
             return 1;
         } catch (final IOException e) {
-            android.util.Log.e(FFmpegKitConfig.TAG, String.format("Failed to close SAF fd: %d.%s", fileDescriptor, Exceptions.getStackTraceString(e)));
+            android.util.Log.e(FFmpegKitConfig.TAG, String.format("Failed to close SAF fd: %d.%s", fileDescriptor, StackTraces.toString(e)));
             return 0;
         }
     }
@@ -413,7 +411,7 @@ public abstract class FFmpegKitWorker extends Service {
             final ParcelFileDescriptor descriptor = current.execution.openFile(new String(path, StandardCharsets.UTF_8), flags, errno);
             return descriptor != null ? descriptor.detachFd() : -errno[0];
         } catch (final Exception e) {
-            android.util.Log.e(FFmpegKitConfig.TAG, String.format("Failed to open a file.%s", Exceptions.getStackTraceString(e)));
+            android.util.Log.e(FFmpegKitConfig.TAG, String.format("Failed to open a file.%s", StackTraces.toString(e)));
             return -OsConstants.EIO;
         }
     }
@@ -434,7 +432,7 @@ public abstract class FFmpegKitWorker extends Service {
         try {
             return current.execution.checkFile(new String(path, StandardCharsets.UTF_8), mask);
         } catch (final Exception e) {
-            android.util.Log.e(FFmpegKitConfig.TAG, String.format("Failed to check a file.%s", Exceptions.getStackTraceString(e)));
+            android.util.Log.e(FFmpegKitConfig.TAG, String.format("Failed to check a file.%s", StackTraces.toString(e)));
             return -OsConstants.EIO;
         }
     }
