@@ -1,0 +1,477 @@
+name: native fork upstream bump
+
+on:
+  workflow_call:
+    inputs:
+      name:
+        description: Short name of the library, used in branch names and titles
+        type: string
+        required: true
+      base-branch:
+        description: Branch of this fork that ships the library
+        type: string
+        required: true
+      build-workflow:
+        description: File name of the workflow that builds the library and, on a release tag, publishes it
+        type: string
+        required: true
+      hooks-dir:
+        type: string
+        default: .github/upstream-bump
+      bump:
+        description: Open a bump pull request when upstream has a new release
+        type: boolean
+        default: true
+      release:
+        description: Publish merged bump pull requests and open the app pull request
+        type: boolean
+        default: true
+      app-repo:
+        type: string
+        default: beeper/beeper
+      app-base-branch:
+        type: string
+        default: main
+      app-issue:
+        description: Linear issue that the bump pull requests in the app repository start their title with
+        type: string
+        default: SEC-553
+      app-labels:
+        description: Comma-separated labels for the app pull request
+        type: string
+        default: dependencies
+      app-environment:
+        description: Environment that holds BEEPER_BUMP_TOKEN
+        type: string
+        default: beeper-app-bump
+
+concurrency:
+  group: native-fork-bump-${{ inputs.name }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  detect:
+    needs: sync-vendor
+    if: ${{ !cancelled() && inputs.bump && needs.sync-vendor.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      current: ${{ steps.check.outputs.current }}
+      latest: ${{ steps.check.outputs.latest }}
+      needs_bump: ${{ steps.existing.outputs.needs_bump }}
+      branch: ${{ steps.existing.outputs.branch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.base-branch }}
+          path: base
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: hooks
+          persist-credentials: false
+
+      - name: check upstream
+        id: check
+        working-directory: base
+        env:
+          BUMP_OUTPUT: ${{ runner.temp }}/check.out
+          HOOKS: ${{ github.workspace }}/hooks/${{ inputs.hooks-dir }}
+        run: |
+          : > "$BUMP_OUTPUT"
+          bash "$HOOKS/check.sh"
+          cat "$BUMP_OUTPUT" | tee -a "$GITHUB_OUTPUT"
+
+      - name: skip while a bump is open or already handled
+        id: existing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEEDS_BUMP: ${{ steps.check.outputs.needs_bump }}
+          NAME: ${{ inputs.name }}
+          BASE: ${{ inputs.base-branch }}
+          CURRENT: ${{ steps.check.outputs.current }}
+          LATEST: ${{ steps.check.outputs.latest }}
+          BRANCH: upstream-bump/${{ inputs.name }}-${{ steps.check.outputs.latest }}
+        run: |
+          echo "branch=$BRANCH" >> "$GITHUB_OUTPUT"
+          echo "needs_bump=false" >> "$GITHUB_OUTPUT"
+          if [ "$NEEDS_BUMP" != true ]; then
+            echo "$NAME is on $CURRENT, the newest release of its line." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          open=$(gh pr list --repo "$GITHUB_REPOSITORY" --base "$BASE" --state open --json headRefName \
+            --jq "[.[] | select(.headRefName | startswith(\"upstream-bump/$NAME-\"))] | length")
+          if [ "$open" -gt 0 ]; then
+            echo "A bump pull request for $NAME is still open, so $LATEST waits for it." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if git ls-remote --exit-code --heads "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$BRANCH" > /dev/null; then
+            echo "$BRANCH already exists, so $LATEST was handled before. Look for its pull request, or delete the branch to retry." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "needs_bump=true" >> "$GITHUB_OUTPUT"
+
+  prepare:
+    needs: detect
+    if: needs.detect.outputs.needs_bump == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: write
+      actions: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: ${{ needs.detect.outputs.branch }}
+      CURRENT: ${{ needs.detect.outputs.current }}
+      LATEST: ${{ needs.detect.outputs.latest }}
+      BASE: ${{ inputs.base-branch }}
+      NAME: ${{ inputs.name }}
+      BUILD_WORKFLOW: ${{ inputs.build-workflow }}
+      BUMP_OUTPUT: ${{ github.workspace }}/bump.out
+      HOOKS: ${{ github.workspace }}/hooks/${{ inputs.hooks-dir }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.base-branch }}
+          fetch-depth: 0
+          path: base
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: hooks
+          persist-credentials: false
+
+      - name: update the fork
+        id: apply
+        working-directory: base
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          : > "$BUMP_OUTPUT"
+          status=0
+          bash "$HOOKS/apply.sh" "$LATEST" || status=$?
+          if [ "$status" -eq 5 ]; then
+            echo "$NAME $LATEST was refused: see the error above." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "$status" -eq 3 ]; then
+            echo "::error::$NAME $LATEST needs a manual bump: the upstream change needs a manual merge or changes the set of files the fork carries. Follow MAINTAINING.md."
+            echo "$NAME $LATEST needs a manual bump, see MAINTAINING.md." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          [ "$status" -eq 0 ] || exit 1
+          cat "$BUMP_OUTPUT" | tee -a "$GITHUB_OUTPUT"
+
+      - name: push the branch
+        working-directory: base
+        run: git push origin "HEAD:refs/heads/$BRANCH"
+
+      - name: open a draft pull request in this fork
+        id: pr
+        env:
+          SUMMARY: ${{ steps.apply.outputs.summary }}
+        run: |
+          echo "$SUMMARY. The build is running: $RUN_URL" > "$RUNNER_TEMP/pr-body.md"
+          url=$(gh pr create --draft --repo "$GITHUB_REPOSITORY" --base "$BASE" --head "$BRANCH" --title "Bump $NAME to $LATEST" --body-file "$RUNNER_TEMP/pr-body.md")
+          echo "pr_url=$url" >> "$GITHUB_OUTPUT"
+          echo "Opened $url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: build without publishing
+        id: build
+        working-directory: base
+        run: |
+          sha=$(git rev-parse HEAD)
+          known=$(gh run list --workflow "$BUILD_WORKFLOW" --branch "$BRANCH" --commit "$sha" --event workflow_dispatch --json databaseId | jq -r '.[].databaseId')
+          gh workflow run "$BUILD_WORKFLOW" --ref "$BRANCH"
+          run_id=
+          for _ in $(seq 1 30); do
+            sleep 10
+            run_id=$(gh run list --workflow "$BUILD_WORKFLOW" --branch "$BRANCH" --commit "$sha" --event workflow_dispatch --json databaseId |
+              jq -r --arg known "$known" '[.[] | select(.databaseId | tostring | IN($known | split("\n")[]) | not)] | first | .databaseId // empty')
+            [ -n "$run_id" ] && break
+          done
+          [ -n "$run_id" ] || { echo "::error::The $BUILD_WORKFLOW run for $BRANCH never appeared"; exit 1; }
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          echo "build_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run_id" >> "$GITHUB_OUTPUT"
+          gh run watch "$run_id" --compact --interval 60 --exit-status
+
+      - name: measure the size change
+        id: size
+        env:
+          PREVIOUS_TAG: ${{ steps.apply.outputs.previous_tag }}
+          ARTIFACT: ${{ steps.apply.outputs.artifact }}
+          RUN_ID: ${{ steps.build.outputs.run_id }}
+        run: |
+          mkdir old new
+          gh release download "$PREVIOUS_TAG" --repo "$GITHUB_REPOSITORY" --dir old --pattern '*.aar'
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT" --dir new
+          old=$(find old -name '*.aar' | head -1)
+          new=$(find new -name '*.aar' | head -1)
+          {
+            echo "| | $PREVIOUS_TAG | this PR |"
+            echo "|---|---|---|"
+            echo "| AAR | $(stat -c %s "$old" | numfmt --to=iec --format=%.1f) | $(stat -c %s "$new" | numfmt --to=iec --format=%.1f) |"
+            for abi in arm64-v8a armeabi-v7a x86_64 x86; do
+              size() { unzip -l "$1" "jni/$abi/*.so" 2> /dev/null | awk 'END { print $1 }' || true; }
+              before=$(size "$old")
+              after=$(size "$new")
+              [ -z "$before$after" ] || echo "| $abi native libraries | $(numfmt --to=iec --format=%.1f "${before:-0}") | $(numfmt --to=iec --format=%.1f "${after:-0}") |"
+            done
+          } > "$RUNNER_TEMP/size.md"
+          cat "$RUNNER_TEMP/size.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: mark the pull request ready
+        env:
+          SUMMARY: ${{ steps.apply.outputs.summary }}
+          COMPARE_URL: ${{ steps.apply.outputs.compare_url }}
+          BUILD_URL: ${{ steps.build.outputs.build_url }}
+          PR_URL: ${{ steps.pr.outputs.pr_url }}
+        run: |
+          {
+            echo "$SUMMARY."
+            echo
+            echo "Upstream changes: $COMPARE_URL"
+            echo "Build, not published yet: $BUILD_URL"
+            echo
+            cat "$RUNNER_TEMP/size.md"
+            echo
+            echo "Merge with a merge commit, not a squash: git needs it to know the vendor/fftools import is already merged. The next scheduled run publishes the merged version and opens the app pull request."
+          } > "$RUNNER_TEMP/pr-body.md"
+          gh pr edit "$PR_URL" --body-file "$RUNNER_TEMP/pr-body.md"
+          gh pr ready "$PR_URL"
+
+      - name: say on the pull request that the bump stopped
+        if: failure() && steps.pr.outputs.pr_url != ''
+        env:
+          PR_URL: ${{ steps.pr.outputs.pr_url }}
+        run: gh pr comment "$PR_URL" --body "The bump stopped before it finished, so this stays a draft. See $RUN_URL."
+
+  sync-vendor:
+    if: inputs.bump || inputs.release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.base-branch }}
+          fetch-depth: 0
+          path: base
+
+      - name: fast-forward the vendor branch to merged imports
+        working-directory: base
+        env:
+          HOOKS: ${{ github.workspace }}/base/${{ inputs.hooks-dir }}
+        run: |
+          if [ -f "$HOOKS/sync.sh" ]; then
+            bash "$HOOKS/sync.sh"
+          fi
+
+  find-release:
+    needs: sync-vendor
+    if: inputs.release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      packages: read
+    outputs:
+      release_tag: ${{ steps.find.outputs.release_tag }}
+      release_version: ${{ steps.find.outputs.release_version }}
+      sha: ${{ steps.find.outputs.sha }}
+      pr_url: ${{ steps.find.outputs.pr_url }}
+      latest: ${{ steps.find.outputs.latest }}
+      current: ${{ steps.find.outputs.current }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.base-branch }}
+          fetch-depth: 0
+          path: base
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: hooks
+          persist-credentials: false
+
+      - name: find the oldest merged bump that is not published
+        id: find
+        working-directory: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: ${{ inputs.name }}
+          BASE: ${{ inputs.base-branch }}
+          BUMP_OUTPUT: ${{ runner.temp }}/release.out
+          HOOKS: ${{ github.workspace }}/hooks/${{ inputs.hooks-dir }}
+        run: |
+          while IFS=$'\t' read -r url sha; do
+            git checkout -q --detach "$sha"
+            : > "$BUMP_OUTPUT"
+            bash "$HOOKS/release.sh"
+            published_url=$(sed -n 's/^published_url=//p' "$BUMP_OUTPUT")
+            status=$(curl -s -o /dev/null -w '%{http_code}' -u "$GITHUB_ACTOR:$GH_TOKEN" "$published_url")
+            case "$status" in
+              404) ;;
+              2??|3??) continue ;;
+              *) echo "::error::Checking the package registry returned HTTP $status"; exit 1 ;;
+            esac
+            {
+              cat "$BUMP_OUTPUT"
+              echo "sha=$sha"
+              echo "pr_url=$url"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          done < <(gh pr list --repo "$GITHUB_REPOSITORY" --state merged --base "$BASE" --limit 20 \
+            --json url,headRefName,mergeCommit,mergedAt \
+            --jq "[.[] | select(.headRefName | startswith(\"upstream-bump/$NAME-\"))] | sort_by(.mergedAt) | .[] | [.url, .mergeCommit.oid] | @tsv")
+          echo "No merged $NAME bump is waiting for a release." >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    needs: find-release
+    if: needs.find-release.outputs.release_tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ needs.find-release.outputs.release_tag }}
+      SHA: ${{ needs.find-release.outputs.sha }}
+      BUILD_WORKFLOW: ${{ inputs.build-workflow }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.find-release.outputs.sha }}
+          fetch-depth: 0
+
+      - name: tag the merge commit, build and publish
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --tags origin "refs/tags/$RELEASE_TAG" > /dev/null; then
+            [ "$(git rev-parse "$RELEASE_TAG^{commit}")" = "$SHA" ] || { echo "::error::$RELEASE_TAG already exists on another commit"; exit 1; }
+          else
+            git tag -a "$RELEASE_TAG" -m "Release $RELEASE_TAG" "$SHA"
+            git push origin "refs/tags/$RELEASE_TAG"
+          fi
+          known=$(gh run list --workflow "$BUILD_WORKFLOW" --branch "$RELEASE_TAG" --commit "$SHA" --event workflow_dispatch --json databaseId | jq -r '.[].databaseId')
+          gh workflow run "$BUILD_WORKFLOW" --ref "$RELEASE_TAG"
+          run_id=
+          for _ in $(seq 1 30); do
+            sleep 10
+            run_id=$(gh run list --workflow "$BUILD_WORKFLOW" --branch "$RELEASE_TAG" --commit "$SHA" --event workflow_dispatch --json databaseId |
+              jq -r --arg known "$known" '[.[] | select(.databaseId | tostring | IN($known | split("\n")[]) | not)] | first | .databaseId // empty')
+            [ -n "$run_id" ] && break
+          done
+          [ -n "$run_id" ] || { echo "::error::The $BUILD_WORKFLOW run for $RELEASE_TAG never appeared; delete the tag to retry"; exit 1; }
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run_id"
+          echo "Building and publishing in $url" >> "$GITHUB_STEP_SUMMARY"
+          gh run watch "$run_id" --compact --interval 60 --exit-status || {
+            echo "::error::The build for $RELEASE_TAG failed ($url). Fix the cause, then re-run this upstream bump run, or dispatch it again: it reuses the tag and opens the beeper/beeper pull request after the publish. Don't re-run the build alone, or the beeper/beeper pull request is never opened."
+            exit 1
+          }
+
+  app-pr:
+    needs: [find-release, release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ inputs.app-environment }}
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.find-release.outputs.release_version }}
+      LATEST: ${{ needs.find-release.outputs.latest }}
+      CURRENT: ${{ needs.find-release.outputs.current }}
+      NAME: ${{ inputs.name }}
+      APP_REPO: ${{ inputs.app-repo }}
+      APP_BASE: ${{ inputs.app-base-branch }}
+      APP_ENVIRONMENT: ${{ inputs.app-environment }}
+      BUMP_OUTPUT: ${{ github.workspace }}/app.out
+      HOOKS: ${{ github.workspace }}/hooks/${{ inputs.hooks-dir }}
+    steps:
+      - name: check the app token
+        id: token
+        env:
+          APP_TOKEN: ${{ secrets.BEEPER_BUMP_TOKEN }}
+        run: |
+          if [ -n "$APP_TOKEN" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::BEEPER_BUMP_TOKEN is not set in the $APP_ENVIRONMENT environment, so no $APP_REPO pull request was opened for $VERSION."
+            echo "$VERSION is published, but $APP_REPO still has to be bumped by hand because BEEPER_BUMP_TOKEN is missing." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.token.outputs.present == 'true'
+        with:
+          path: hooks
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.token.outputs.present == 'true'
+        with:
+          repository: ${{ inputs.app-repo }}
+          ref: ${{ inputs.app-base-branch }}
+          token: ${{ secrets.BEEPER_BUMP_TOKEN }}
+          path: app
+          persist-credentials: false
+
+      - name: edit the app repository
+        id: edit
+        if: steps.token.outputs.present == 'true'
+        working-directory: app
+        run: |
+          : > "$BUMP_OUTPUT"
+          status=0
+          bash "$HOOKS/app.sh" "$PWD" "$VERSION" || status=$?
+          if [ "$status" -eq 4 ]; then
+            echo "$APP_REPO already points at $VERSION." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          [ "$status" -eq 0 ] || exit "$status"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+          echo "title=$(sed -n 's/^app_title=//p' "$BUMP_OUTPUT")" >> "$GITHUB_OUTPUT"
+
+      - name: open the pull request in the app repository
+        if: steps.edit.outputs.changed == 'true'
+        working-directory: app
+        env:
+          GH_TOKEN: ${{ secrets.BEEPER_BUMP_TOKEN }}
+          APP_ISSUE: ${{ inputs.app-issue }}
+          APP_LABELS: ${{ inputs.app-labels }}
+          FORK_PR: ${{ needs.find-release.outputs.pr_url }}
+          TITLE: ${{ steps.edit.outputs.title }}
+          BRANCH: bump/${{ inputs.name }}-${{ needs.find-release.outputs.release_version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -q -a -m "$APP_ISSUE: $TITLE"
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          git -c "http.$GITHUB_SERVER_URL/.extraheader=AUTHORIZATION: basic $auth" push origin "HEAD:refs/heads/$BRANCH"
+          {
+            echo "Bumps the bundled $NAME from $CURRENT to $LATEST. The fork reviewed and merged $FORK_PR, then published $VERSION."
+            echo
+            echo "Not yet run in the app: this PR is the first build and test of $VERSION."
+            echo
+            echo "Changelog: (internal) Update the bundled $NAME to $LATEST."
+          } > "$RUNNER_TEMP/pr-body.md"
+          url=$(gh pr create --repo "$APP_REPO" --base "$APP_BASE" --head "$BRANCH" \
+            --title "$APP_ISSUE: $TITLE" --body-file "$RUNNER_TEMP/pr-body.md")
+          echo "Opened $url" >> "$GITHUB_STEP_SUMMARY"
+          IFS=, read -ra labels <<< "$APP_LABELS"
+          for label in "${labels[@]}"; do
+            gh pr edit "${url##*/}" --repo "$APP_REPO" --add-label "$label" || echo "::warning::Could not add the label $label"
+          done
