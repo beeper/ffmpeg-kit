@@ -17,12 +17,14 @@
  * along with FFmpegKit.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#import <pthread.h>
 #import <stdatomic.h>
 #import <sys/types.h>
 #import <sys/stat.h>
 #import "libavutil/ffversion.h"
 #import "libavutil/bprint.h"
 #import "fftools_ffmpeg.h"
+#import "fftools_opt_common.h"
 #import "ArchDetect.h"
 #import "AtomicLong.h"
 #import "FFmpegKit.h"
@@ -93,11 +95,18 @@ __thread long globalSessionId = 0;
 /** Holds the default log level */
 int configuredLogLevel = LevelAVLogInfo;
 
+/** fftools keep their state in globals, so FFmpeg and FFprobe executions run one at a time */
+static pthread_mutex_t executionMutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t executionCondition = PTHREAD_COND_INITIALIZER;
+static int executionRunning = 0;
+
 /** Forward declaration for function defined in fftools_ffmpeg.c */
 int ffmpeg_execute(int argc, char **argv);
 
 /** Forward declaration for function defined in fftools_ffprobe.c */
 int ffprobe_execute(int argc, char **argv);
+
+void ffmpegkit_log_callback_function(void *ptr, int level, const char* format, va_list vargs);
 
 typedef NS_ENUM(NSUInteger, CallbackType) {
     LogType,
@@ -425,6 +434,50 @@ void resetMessagesInTransmit(long sessionId) {
 }
 
 /**
+ * Waits until no other execution runs and marks the given session as running.
+ *
+ * @param sessionId session id
+ * @return 1 if the session may run, 0 if it was cancelled while waiting
+ */
+int executionLock(long sessionId) {
+    pthread_mutex_lock(&executionMutex);
+    while (executionRunning && !cancelRequested(sessionId)) {
+        pthread_cond_wait(&executionCondition, &executionMutex);
+    }
+    if (cancelRequested(sessionId)) {
+        pthread_mutex_unlock(&executionMutex);
+        return 0;
+    }
+    executionRunning = 1;
+    pthread_mutex_unlock(&executionMutex);
+
+    av_log_set_level(configuredLogLevel);
+    return 1;
+}
+
+/**
+ * Restores the process-wide state an execution may have changed and lets the next execution run.
+ */
+void executionUnlock(void) {
+    uninit_report();
+    av_log_set_callback(redirectionEnabled ? ffmpegkit_log_callback_function : av_log_default_callback);
+
+    pthread_mutex_lock(&executionMutex);
+    executionRunning = 0;
+    pthread_cond_broadcast(&executionCondition);
+    pthread_mutex_unlock(&executionMutex);
+}
+
+/**
+ * Wakes up executions waiting in executionLock() so they can check for a cancel request.
+ */
+void executionWakeUp(void) {
+    pthread_mutex_lock(&executionMutex);
+    pthread_cond_broadcast(&executionCondition);
+    pthread_mutex_unlock(&executionMutex);
+}
+
+/**
  * Callback function for FFmpeg/FFprobe logs.
  *
  * @param ptr pointer to AVClass struct
@@ -661,9 +714,6 @@ void callbackBlockFunction() {
 int executeFFmpeg(long sessionId, NSArray* arguments) {
     NSString* const LIB_NAME = @"ffmpeg";
 
-    // SETS DEFAULT LOG LEVEL BEFORE STARTING A NEW RUN
-    av_log_set_level(configuredLogLevel);
-
     char **commandCharPArray = (char **)av_malloc(sizeof(char*) * ([arguments count] + 1));
 
     /* PRESERVE USAGE FORMAT
@@ -686,7 +736,11 @@ int executeFFmpeg(long sessionId, NSArray* arguments) {
     resetMessagesInTransmit(sessionId);
 
     // RUN
-    int returnCode = ffmpeg_execute(([arguments count] + 1), commandCharPArray);
+    int returnCode = 255;
+    if (executionLock(sessionId)) {
+        returnCode = ffmpeg_execute(([arguments count] + 1), commandCharPArray);
+        executionUnlock();
+    }
 
     // ALWAYS REMOVE THE ID FROM THE MAP
     removeSession(sessionId);
@@ -700,9 +754,6 @@ int executeFFmpeg(long sessionId, NSArray* arguments) {
 
 int executeFFprobe(long sessionId, NSArray* arguments) {
     NSString* const LIB_NAME = @"ffprobe";
-
-    // SETS DEFAULT LOG LEVEL BEFORE STARTING A NEW RUN
-    av_log_set_level(configuredLogLevel);
 
     char **commandCharPArray = (char **)av_malloc(sizeof(char*) * ([arguments count] + 1));
 
@@ -726,7 +777,11 @@ int executeFFprobe(long sessionId, NSArray* arguments) {
     resetMessagesInTransmit(sessionId);
 
     // RUN
-    int returnCode = ffprobe_execute(([arguments count] + 1), commandCharPArray);
+    int returnCode = 255;
+    if (executionLock(sessionId)) {
+        returnCode = ffprobe_execute(([arguments count] + 1), commandCharPArray);
+        executionUnlock();
+    }
 
     // ALWAYS REMOVE THE ID FROM THE MAP
     removeSession(sessionId);

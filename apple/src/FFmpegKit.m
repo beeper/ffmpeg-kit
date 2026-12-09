@@ -24,6 +24,8 @@
 #import "FFmpegKitConfig.h"
 #import "Packages.h"
 
+extern void executionWakeUp(void);
+
 @implementation FFmpegKit
 
 + (void)initialize {
@@ -105,6 +107,7 @@
 
 + (void)cancel:(long)sessionId {
     cancel_operation(sessionId);
+    executionWakeUp();
 }
 
 + (NSArray*)listSessions {
