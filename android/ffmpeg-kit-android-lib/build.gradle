@@ -80,7 +80,7 @@ afterEvaluate {
 
                 groupId = 'com.beeper'
                 artifactId = 'ffmpeg-kit'
-                version = "9.1-1"
+                version = "9.1-2"
             }
         }
 
