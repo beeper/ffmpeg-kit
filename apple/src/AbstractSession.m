@@ -232,7 +232,7 @@ extern void addSessionToSessionHistory(id<Session> session);
 }
 
 - (void)cancel {
-    if (_state == SessionStateRunning) {
+    if (_state == SessionStateCreated || _state == SessionStateRunning) {
         [FFmpegKit cancel:_sessionId];
     }
 }

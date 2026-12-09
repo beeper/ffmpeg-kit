@@ -59,6 +59,7 @@ static NSRecursiveLock* sessionHistoryLock;
 /** Session control variables */
 #define SESSION_MAP_SIZE 1000
 static atomic_short sessionMap[SESSION_MAP_SIZE];
+static atomic_long cancelledSessionIdMap[SESSION_MAP_SIZE];
 static atomic_int sessionInTransitMessageCountMap[SESSION_MAP_SIZE];
 
 static dispatch_queue_t asyncDispatchQueue;
@@ -404,6 +405,9 @@ CallbackData *callbackDataRemove() {
  */
 void registerSessionId(long sessionId) {
     atomic_store(&sessionMap[sessionId % SESSION_MAP_SIZE], 1);
+    if (atomic_load(&cancelledSessionIdMap[sessionId % SESSION_MAP_SIZE]) == sessionId) {
+        atomic_store(&sessionMap[sessionId % SESSION_MAP_SIZE], 2);
+    }
 }
 
 /**
@@ -421,6 +425,7 @@ void removeSession(long sessionId) {
  * @param sessionId session id
  */
 void cancelSession(long sessionId) {
+    atomic_store(&cancelledSessionIdMap[sessionId % SESSION_MAP_SIZE], sessionId);
     atomic_store(&sessionMap[sessionId % SESSION_MAP_SIZE], 2);
 }
 
@@ -448,14 +453,24 @@ void resetMessagesInTransmit(long sessionId) {
 }
 
 /**
+ * Returns the value executionLock() compares against to tell whether FFmpegKit.cancel() was called.
+ */
+long executionCancelGenerationNow(void) {
+    pthread_mutex_lock(&executionMutex);
+    long cancelGeneration = executionCancelGeneration;
+    pthread_mutex_unlock(&executionMutex);
+    return cancelGeneration;
+}
+
+/**
  * Waits until no other execution runs and marks the given session as running.
  *
  * @param sessionId session id
+ * @param cancelGeneration value of executionCancelGenerationNow() when the execution was requested
  * @return 1 if the session may run, 0 if it was cancelled while waiting
  */
-int executionLock(long sessionId) {
+int executionLock(long sessionId, long cancelGeneration) {
     pthread_mutex_lock(&executionMutex);
-    long cancelGeneration = executionCancelGeneration;
     while (executionRunning && !cancelRequested(sessionId) && cancelGeneration == executionCancelGeneration) {
         pthread_cond_wait(&executionCondition, &executionMutex);
     }
@@ -736,7 +751,7 @@ void callbackBlockFunction() {
     }
 }
 
-int executeFFmpeg(long sessionId, NSArray* arguments) {
+int executeFFmpeg(long sessionId, NSArray* arguments, long cancelGeneration) {
     NSString* const LIB_NAME = @"ffmpeg";
 
     char **commandCharPArray = (char **)av_malloc(sizeof(char*) * ([arguments count] + 1));
@@ -762,7 +777,7 @@ int executeFFmpeg(long sessionId, NSArray* arguments) {
 
     // RUN
     int returnCode = 255;
-    if (executionLock(sessionId)) {
+    if (executionLock(sessionId, cancelGeneration)) {
         returnCode = ffmpeg_execute(([arguments count] + 1), commandCharPArray);
         executionUnlock();
     }
@@ -777,7 +792,7 @@ int executeFFmpeg(long sessionId, NSArray* arguments) {
     return returnCode;
 }
 
-int executeFFprobe(long sessionId, NSArray* arguments) {
+int executeFFprobe(long sessionId, NSArray* arguments, long cancelGeneration) {
     NSString* const LIB_NAME = @"ffprobe";
 
     char **commandCharPArray = (char **)av_malloc(sizeof(char*) * ([arguments count] + 1));
@@ -803,7 +818,7 @@ int executeFFprobe(long sessionId, NSArray* arguments) {
 
     // RUN
     int returnCode = 255;
-    if (executionLock(sessionId)) {
+    if (executionLock(sessionId, cancelGeneration)) {
         returnCode = ffprobe_execute(([arguments count] + 1), commandCharPArray);
         executionUnlock();
     }
@@ -834,6 +849,7 @@ int executeFFprobe(long sessionId, NSArray* arguments) {
 
     for(int i = 0; i<SESSION_MAP_SIZE; i++) {
         atomic_init(&sessionMap[i], 0);
+        atomic_init(&cancelledSessionIdMap[i], 0);
         atomic_init(&sessionInTransitMessageCountMap[i], 0);
     }
     
@@ -1052,10 +1068,14 @@ int executeFFprobe(long sessionId, NSArray* arguments) {
 }
 
 + (void)ffmpegExecute:(FFmpegSession*)ffmpegSession {
+    [FFmpegKitConfig ffmpegExecute:ffmpegSession withCancelGeneration:executionCancelGenerationNow()];
+}
+
++ (void)ffmpegExecute:(FFmpegSession*)ffmpegSession withCancelGeneration:(long)cancelGeneration {
     [ffmpegSession startRunning];
     
     @try {
-        int returnCode = executeFFmpeg([ffmpegSession getSessionId], [ffmpegSession getArguments]);
+        int returnCode = executeFFmpeg([ffmpegSession getSessionId], [ffmpegSession getArguments], cancelGeneration);
         [ffmpegSession complete:[[ReturnCode alloc] init:returnCode]];
     } @catch (NSException *exception) {
         [ffmpegSession fail:exception];
@@ -1064,10 +1084,14 @@ int executeFFprobe(long sessionId, NSArray* arguments) {
 }
 
 + (void)ffprobeExecute:(FFprobeSession*)ffprobeSession {
+    [FFmpegKitConfig ffprobeExecute:ffprobeSession withCancelGeneration:executionCancelGenerationNow()];
+}
+
++ (void)ffprobeExecute:(FFprobeSession*)ffprobeSession withCancelGeneration:(long)cancelGeneration {
     [ffprobeSession startRunning];
     
     @try {
-        int returnCode = executeFFprobe([ffprobeSession getSessionId], [ffprobeSession getArguments]);
+        int returnCode = executeFFprobe([ffprobeSession getSessionId], [ffprobeSession getArguments], cancelGeneration);
         [ffprobeSession complete:[[ReturnCode alloc] init:returnCode]];
     } @catch (NSException *exception) {
         [ffprobeSession fail:exception];
@@ -1076,10 +1100,14 @@ int executeFFprobe(long sessionId, NSArray* arguments) {
 }
 
 + (void)getMediaInformationExecute:(MediaInformationSession*)mediaInformationSession withTimeout:(int)waitTimeout {
+    [FFmpegKitConfig getMediaInformationExecute:mediaInformationSession withTimeout:waitTimeout withCancelGeneration:executionCancelGenerationNow()];
+}
+
++ (void)getMediaInformationExecute:(MediaInformationSession*)mediaInformationSession withTimeout:(int)waitTimeout withCancelGeneration:(long)cancelGeneration {
     [mediaInformationSession startRunning];
     
     @try {
-        int returnCodeValue = executeFFprobe([mediaInformationSession getSessionId], [mediaInformationSession getArguments]);
+        int returnCodeValue = executeFFprobe([mediaInformationSession getSessionId], [mediaInformationSession getArguments], cancelGeneration);
         ReturnCode* returnCode = [[ReturnCode alloc] init:returnCodeValue];
         [mediaInformationSession complete:returnCode];
         if ([returnCode isValueSuccess]) {
@@ -1105,8 +1133,9 @@ int executeFFprobe(long sessionId, NSArray* arguments) {
 }
 
 + (void)asyncFFmpegExecute:(FFmpegSession*)ffmpegSession onDispatchQueue:(dispatch_queue_t)queue {
+    long cancelGeneration = executionCancelGenerationNow();
     dispatch_async(queue, ^{
-        [FFmpegKitConfig ffmpegExecute:ffmpegSession];
+        [FFmpegKitConfig ffmpegExecute:ffmpegSession withCancelGeneration:cancelGeneration];
 
         FFmpegSessionCompleteCallback completeCallback = [ffmpegSession getCompleteCallback];
         if (completeCallback != nil) {
@@ -1137,8 +1166,9 @@ int executeFFprobe(long sessionId, NSArray* arguments) {
 }
 
 + (void)asyncFFprobeExecute:(FFprobeSession*)ffprobeSession onDispatchQueue:(dispatch_queue_t)queue {
+    long cancelGeneration = executionCancelGenerationNow();
     dispatch_async(queue, ^{
-        [FFmpegKitConfig ffprobeExecute:ffprobeSession];
+        [FFmpegKitConfig ffprobeExecute:ffprobeSession withCancelGeneration:cancelGeneration];
 
         FFprobeSessionCompleteCallback completeCallback = [ffprobeSession getCompleteCallback];
         if (completeCallback != nil) {
@@ -1169,8 +1199,9 @@ int executeFFprobe(long sessionId, NSArray* arguments) {
 }
 
 + (void)asyncGetMediaInformationExecute:(MediaInformationSession*)mediaInformationSession onDispatchQueue:(dispatch_queue_t)queue withTimeout:(int)waitTimeout {
+    long cancelGeneration = executionCancelGenerationNow();
     dispatch_async(queue, ^{
-        [FFmpegKitConfig getMediaInformationExecute:mediaInformationSession withTimeout:waitTimeout];
+        [FFmpegKitConfig getMediaInformationExecute:mediaInformationSession withTimeout:waitTimeout withCancelGeneration:cancelGeneration];
 
         MediaInformationSessionCompleteCallback completeCallback = [mediaInformationSession getCompleteCallback];
         if (completeCallback != nil) {
