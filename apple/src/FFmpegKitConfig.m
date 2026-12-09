@@ -99,6 +99,7 @@ int configuredLogLevel = LevelAVLogInfo;
 static pthread_mutex_t executionMutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t executionCondition = PTHREAD_COND_INITIALIZER;
 static int executionRunning = 0;
+static long executionCancelGeneration = 0;
 
 /** Forward declaration for function defined in fftools_ffmpeg.c */
 int ffmpeg_execute(int argc, char **argv);
@@ -454,10 +455,11 @@ void resetMessagesInTransmit(long sessionId) {
  */
 int executionLock(long sessionId) {
     pthread_mutex_lock(&executionMutex);
-    while (executionRunning && !cancelRequested(sessionId)) {
+    long cancelGeneration = executionCancelGeneration;
+    while (executionRunning && !cancelRequested(sessionId) && cancelGeneration == executionCancelGeneration) {
         pthread_cond_wait(&executionCondition, &executionMutex);
     }
-    if (cancelRequested(sessionId)) {
+    if (cancelRequested(sessionId) || cancelGeneration != executionCancelGeneration) {
         pthread_mutex_unlock(&executionMutex);
         return 0;
     }
@@ -477,6 +479,16 @@ void executionUnlock(void) {
 
     pthread_mutex_lock(&executionMutex);
     executionRunning = 0;
+    pthread_cond_broadcast(&executionCondition);
+    pthread_mutex_unlock(&executionMutex);
+}
+
+/**
+ * Cancels every execution waiting in executionLock().
+ */
+void executionCancelAll(void) {
+    pthread_mutex_lock(&executionMutex);
+    executionCancelGeneration++;
     pthread_cond_broadcast(&executionCondition);
     pthread_mutex_unlock(&executionMutex);
 }
@@ -825,7 +837,7 @@ int executeFFprobe(long sessionId, NSArray* arguments) {
         atomic_init(&sessionInTransitMessageCountMap[i], 0);
     }
     
-    asyncDispatchQueue = dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0);
+    asyncDispatchQueue = dispatch_queue_create("com.arthenica.ffmpegkit.async", DISPATCH_QUEUE_SERIAL);
 
     logCallback = nil;
     statisticsCallback = nil;

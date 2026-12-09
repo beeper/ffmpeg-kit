@@ -25,6 +25,7 @@
 #import "Packages.h"
 
 void executionWakeUp(void);
+void executionCancelAll(void);
 
 @implementation FFmpegKit
 
@@ -103,7 +104,7 @@ void executionWakeUp(void);
      * WHEN IT IS PASSED TO THIS METHOD, A SIGINT IS GENERATED WHICH CANCELS ALL ONGOING SESSIONS
      */
     cancel_operation(0);
-    executionWakeUp();
+    executionCancelAll();
 }
 
 + (void)cancel:(long)sessionId {
