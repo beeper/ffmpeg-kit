@@ -103,8 +103,8 @@ void executionCancelAll(void);
      * ZERO (0) IS A SPECIAL SESSION ID
      * WHEN IT IS PASSED TO THIS METHOD, A SIGINT IS GENERATED WHICH CANCELS ALL ONGOING SESSIONS
      */
-    cancel_operation(0);
     executionCancelAll();
+    cancel_operation(0);
 }
 
 + (void)cancel:(long)sessionId {
