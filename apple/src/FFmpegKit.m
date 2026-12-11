@@ -24,6 +24,9 @@
 #import "FFmpegKitConfig.h"
 #import "Packages.h"
 
+void executionWakeUp(void);
+void executionCancelAll(void);
+
 @implementation FFmpegKit
 
 + (void)initialize {
@@ -100,11 +103,13 @@
      * ZERO (0) IS A SPECIAL SESSION ID
      * WHEN IT IS PASSED TO THIS METHOD, A SIGINT IS GENERATED WHICH CANCELS ALL ONGOING SESSIONS
      */
+    executionCancelAll();
     cancel_operation(0);
 }
 
 + (void)cancel:(long)sessionId {
     cancel_operation(sessionId);
+    executionWakeUp();
 }
 
 + (NSArray*)listSessions {
