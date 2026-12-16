@@ -33,9 +33,9 @@ on:
         type: string
         default: main
       app-issue:
-        description: Linear issue that the bump pull requests in the app repository start their title with
+        description: Issue ID that the pull requests in the app repository start their title with, when that repository asks for one
         type: string
-        default: SEC-553
+        default: 
       app-labels:
         description: Comma-separated labels for the app pull request
         type: string
@@ -136,6 +136,9 @@ jobs:
       BUILD_WORKFLOW: ${{ inputs.build-workflow }}
       BUMP_OUTPUT: ${{ github.workspace }}/bump.out
       HOOKS: ${{ github.workspace }}/hooks/${{ inputs.hooks-dir }}
+      TITLE_PREFIX: "[merge only, never squash/rebase]"
+      MERGE_NOTE: ${{ github.workspace }}/merge-note.md
+      GLOBALS_REPORT: ${{ github.workspace }}/globals-report.md
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -148,6 +151,12 @@ jobs:
         with:
           path: hooks
           persist-credentials: false
+
+      - name: write the merge note
+        run: |
+          cat > "$MERGE_NOTE" <<'NOTE'
+          **Merge this with a merge commit. Don't squash and don't rebase.** The fftools import commit in this PR is what `vendor/fftools` is fast-forwarded to after the merge, and git uses it as the merge base for the next FFmpeg bump. A squash or rebase gives that change a new hash: the sync job then refuses it because it doesn't descend from `vendor/fftools`, and the next bump merges against the wrong base and conflicts in every fftools file. The next scheduled run publishes the merged version and opens the app pull request.
+          NOTE
 
       - name: update the fork
         id: apply
@@ -178,8 +187,12 @@ jobs:
         env:
           SUMMARY: ${{ steps.apply.outputs.summary }}
         run: |
-          echo "$SUMMARY. The build is running: $RUN_URL" > "$RUNNER_TEMP/pr-body.md"
-          url=$(gh pr create --draft --repo "$GITHUB_REPOSITORY" --base "$BASE" --head "$BRANCH" --title "Bump $NAME to $LATEST" --body-file "$RUNNER_TEMP/pr-body.md")
+          {
+            echo "$SUMMARY. The build is running: $RUN_URL"
+            echo
+            cat "$MERGE_NOTE"
+          } > "$RUNNER_TEMP/pr-body.md"
+          url=$(gh pr create --draft --repo "$GITHUB_REPOSITORY" --base "$BASE" --head "$BRANCH" --title "$TITLE_PREFIX Bump $NAME to $LATEST" --body-file "$RUNNER_TEMP/pr-body.md")
           echo "pr_url=$url" >> "$GITHUB_OUTPUT"
           echo "Opened $url" >> "$GITHUB_STEP_SUMMARY"
 
@@ -227,6 +240,19 @@ jobs:
           } > "$RUNNER_TEMP/size.md"
           cat "$RUNNER_TEMP/size.md" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: fail on new mutable globals
+        if: hashFiles(format('hooks/{0}/globals.sh', inputs.hooks-dir)) != ''
+        env:
+          PREVIOUS_TAG: ${{ steps.apply.outputs.previous_tag }}
+        run: |
+          old=$(find old -name '*.aar' | head -1)
+          new=$(find new -name '*.aar' | head -1)
+          bash "$HOOKS/globals.sh" "$old" "$new" || {
+            status=$?
+            [ ! -s "$GLOBALS_REPORT" ] || cat "$GLOBALS_REPORT" >> "$GITHUB_STEP_SUMMARY"
+            exit "$status"
+          }
+
       - name: mark the pull request ready
         env:
           SUMMARY: ${{ steps.apply.outputs.summary }}
@@ -242,7 +268,9 @@ jobs:
             echo
             cat "$RUNNER_TEMP/size.md"
             echo
-            echo "Merge with a merge commit, not a squash: git needs it to know the vendor/fftools import is already merged. The next scheduled run publishes the merged version and opens the app pull request."
+            echo "No new mutable globals in the fftools copies of libffmpegkit.so."
+            echo
+            cat "$MERGE_NOTE"
           } > "$RUNNER_TEMP/pr-body.md"
           gh pr edit "$PR_URL" --body-file "$RUNNER_TEMP/pr-body.md"
           gh pr ready "$PR_URL"
@@ -251,7 +279,15 @@ jobs:
         if: failure() && steps.pr.outputs.pr_url != ''
         env:
           PR_URL: ${{ steps.pr.outputs.pr_url }}
-        run: gh pr comment "$PR_URL" --body "The bump stopped before it finished, so this stays a draft. See $RUN_URL."
+        run: |
+          {
+            echo "The bump stopped before it finished, so this stays a draft. See $RUN_URL."
+            if [ -s "$GLOBALS_REPORT" ]; then
+              echo
+              cat "$GLOBALS_REPORT"
+            fi
+          } > "$RUNNER_TEMP/stopped.md"
+          gh pr comment "$PR_URL" --body-file "$RUNNER_TEMP/stopped.md"
 
   sync-vendor:
     if: inputs.bump || inputs.release
@@ -457,7 +493,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$BRANCH"
-          git commit -q -a -m "$APP_ISSUE: $TITLE"
+          git commit -q -a -m "${APP_ISSUE:+$APP_ISSUE: }$TITLE"
           auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)
           echo "::add-mask::$auth"
           git -c "http.$GITHUB_SERVER_URL/.extraheader=AUTHORIZATION: basic $auth" push origin "HEAD:refs/heads/$BRANCH"
@@ -469,7 +505,7 @@ jobs:
             echo "Changelog: (internal) Update the bundled $NAME to $LATEST."
           } > "$RUNNER_TEMP/pr-body.md"
           url=$(gh pr create --repo "$APP_REPO" --base "$APP_BASE" --head "$BRANCH" \
-            --title "$APP_ISSUE: $TITLE" --body-file "$RUNNER_TEMP/pr-body.md")
+            --title "${APP_ISSUE:+$APP_ISSUE: }$TITLE" --body-file "$RUNNER_TEMP/pr-body.md")
           echo "Opened $url" >> "$GITHUB_STEP_SUMMARY"
           IFS=, read -ra labels <<< "$APP_LABELS"
           for label in "${labels[@]}"; do
