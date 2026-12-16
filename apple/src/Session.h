@@ -246,7 +246,7 @@
 - (BOOL)isMediaInformation;
 
 /**
- * Cancels running the session.
+ * Cancels the session. A session that has not started yet returns 255 without running.
  */
 - (void)cancel;
 

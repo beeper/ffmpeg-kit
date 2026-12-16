@@ -59,6 +59,7 @@ static NSRecursiveLock* sessionHistoryLock;
 /** Session control variables */
 #define SESSION_MAP_SIZE 1000
 static atomic_short sessionMap[SESSION_MAP_SIZE];
+static atomic_long cancelledSessionIdMap[SESSION_MAP_SIZE];
 static atomic_int sessionInTransitMessageCountMap[SESSION_MAP_SIZE];
 
 static dispatch_queue_t asyncDispatchQueue;
@@ -99,6 +100,8 @@ int configuredLogLevel = LevelAVLogInfo;
 static pthread_mutex_t executionMutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t executionCondition = PTHREAD_COND_INITIALIZER;
 static int executionRunning = 0;
+static long executionRunningSessionId = 0;
+static long executionCancelGeneration = 0;
 
 /** Forward declaration for function defined in fftools_ffmpeg.c */
 int ffmpeg_execute(int argc, char **argv);
@@ -113,13 +116,26 @@ typedef NS_ENUM(NSUInteger, CallbackType) {
     StatisticsType
 };
 
+/**
+ * Deletes the oldest sessions until the history fits sessionHistorySize.
+ *
+ * Running sessions and sessions with undelivered logs or statistics are kept, since callbacks
+ * find their session through the history and would drop messages for an evicted one. The
+ * history can therefore exceed sessionHistorySize by the number of sessions running at the
+ * same time.
+ */
 void deleteExpiredSessions() {
-    while ([sessionHistoryList count] > sessionHistorySize) {
-        id<Session> first = [sessionHistoryList firstObject];
-        if (first != nil) {
-            [sessionHistoryList removeObjectAtIndex:0];
-            [sessionHistoryMap removeObjectForKey:[NSNumber numberWithLong:[first getSessionId]]];
+    NSInteger excess = (NSInteger)[sessionHistoryList count] - sessionHistorySize;
+    NSUInteger index = 0;
+    while (excess > 0 && index < [sessionHistoryList count]) {
+        id<Session> session = [sessionHistoryList objectAtIndex:index];
+        if ([session getState] == SessionStateRunning || [session thereAreAsynchronousMessagesInTransmit]) {
+            index++;
+            continue;
         }
+        [sessionHistoryList removeObjectAtIndex:index];
+        [sessionHistoryMap removeObjectForKey:[NSNumber numberWithLong:[session getSessionId]]];
+        excess--;
     }
 }
 
@@ -390,6 +406,9 @@ CallbackData *callbackDataRemove() {
  */
 void registerSessionId(long sessionId) {
     atomic_store(&sessionMap[sessionId % SESSION_MAP_SIZE], 1);
+    if (atomic_load(&cancelledSessionIdMap[sessionId % SESSION_MAP_SIZE]) == sessionId) {
+        atomic_store(&sessionMap[sessionId % SESSION_MAP_SIZE], 2);
+    }
 }
 
 /**
@@ -407,6 +426,7 @@ void removeSession(long sessionId) {
  * @param sessionId session id
  */
 void cancelSession(long sessionId) {
+    atomic_store(&cancelledSessionIdMap[sessionId % SESSION_MAP_SIZE], sessionId);
     atomic_store(&sessionMap[sessionId % SESSION_MAP_SIZE], 2);
 }
 
@@ -434,21 +454,33 @@ void resetMessagesInTransmit(long sessionId) {
 }
 
 /**
+ * Returns the value executionLock() compares against to tell whether FFmpegKit.cancel() was called.
+ */
+long executionCancelGenerationNow(void) {
+    pthread_mutex_lock(&executionMutex);
+    long cancelGeneration = executionCancelGeneration;
+    pthread_mutex_unlock(&executionMutex);
+    return cancelGeneration;
+}
+
+/**
  * Waits until no other execution runs and marks the given session as running.
  *
  * @param sessionId session id
+ * @param cancelGeneration value of executionCancelGenerationNow() when the execution was requested
  * @return 1 if the session may run, 0 if it was cancelled while waiting
  */
-int executionLock(long sessionId) {
+int executionLock(long sessionId, long cancelGeneration) {
     pthread_mutex_lock(&executionMutex);
-    while (executionRunning && !cancelRequested(sessionId)) {
+    while (executionRunning && !cancelRequested(sessionId) && cancelGeneration == executionCancelGeneration) {
         pthread_cond_wait(&executionCondition, &executionMutex);
     }
-    if (cancelRequested(sessionId)) {
+    if (cancelRequested(sessionId) || cancelGeneration != executionCancelGeneration) {
         pthread_mutex_unlock(&executionMutex);
         return 0;
     }
     executionRunning = 1;
+    executionRunningSessionId = sessionId;
     pthread_mutex_unlock(&executionMutex);
 
     av_log_set_level(configuredLogLevel);
@@ -464,6 +496,19 @@ void executionUnlock(void) {
 
     pthread_mutex_lock(&executionMutex);
     executionRunning = 0;
+    pthread_cond_broadcast(&executionCondition);
+    pthread_mutex_unlock(&executionMutex);
+}
+
+/**
+ * Cancels every execution waiting in executionLock().
+ */
+void executionCancelAll(void) {
+    pthread_mutex_lock(&executionMutex);
+    executionCancelGeneration++;
+    if (executionRunning) {
+        cancelSession(executionRunningSessionId);
+    }
     pthread_cond_broadcast(&executionCondition);
     pthread_mutex_unlock(&executionMutex);
 }
@@ -711,7 +756,7 @@ void callbackBlockFunction() {
     }
 }
 
-int executeFFmpeg(long sessionId, NSArray* arguments) {
+int executeFFmpeg(long sessionId, NSArray* arguments, long cancelGeneration) {
     NSString* const LIB_NAME = @"ffmpeg";
 
     char **commandCharPArray = (char **)av_malloc(sizeof(char*) * ([arguments count] + 1));
@@ -737,7 +782,7 @@ int executeFFmpeg(long sessionId, NSArray* arguments) {
 
     // RUN
     int returnCode = 255;
-    if (executionLock(sessionId)) {
+    if (executionLock(sessionId, cancelGeneration)) {
         returnCode = ffmpeg_execute(([arguments count] + 1), commandCharPArray);
         executionUnlock();
     }
@@ -752,7 +797,7 @@ int executeFFmpeg(long sessionId, NSArray* arguments) {
     return returnCode;
 }
 
-int executeFFprobe(long sessionId, NSArray* arguments) {
+int executeFFprobe(long sessionId, NSArray* arguments, long cancelGeneration) {
     NSString* const LIB_NAME = @"ffprobe";
 
     char **commandCharPArray = (char **)av_malloc(sizeof(char*) * ([arguments count] + 1));
@@ -778,7 +823,7 @@ int executeFFprobe(long sessionId, NSArray* arguments) {
 
     // RUN
     int returnCode = 255;
-    if (executionLock(sessionId)) {
+    if (executionLock(sessionId, cancelGeneration)) {
         returnCode = ffprobe_execute(([arguments count] + 1), commandCharPArray);
         executionUnlock();
     }
@@ -809,10 +854,11 @@ int executeFFprobe(long sessionId, NSArray* arguments) {
 
     for(int i = 0; i<SESSION_MAP_SIZE; i++) {
         atomic_init(&sessionMap[i], 0);
+        atomic_init(&cancelledSessionIdMap[i], 0);
         atomic_init(&sessionInTransitMessageCountMap[i], 0);
     }
     
-    asyncDispatchQueue = dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0);
+    asyncDispatchQueue = dispatch_queue_create("com.arthenica.ffmpegkit.async", DISPATCH_QUEUE_SERIAL);
 
     logCallback = nil;
     statisticsCallback = nil;
@@ -1027,10 +1073,14 @@ int executeFFprobe(long sessionId, NSArray* arguments) {
 }
 
 + (void)ffmpegExecute:(FFmpegSession*)ffmpegSession {
+    [FFmpegKitConfig ffmpegExecute:ffmpegSession withCancelGeneration:executionCancelGenerationNow()];
+}
+
++ (void)ffmpegExecute:(FFmpegSession*)ffmpegSession withCancelGeneration:(long)cancelGeneration {
     [ffmpegSession startRunning];
     
     @try {
-        int returnCode = executeFFmpeg([ffmpegSession getSessionId], [ffmpegSession getArguments]);
+        int returnCode = executeFFmpeg([ffmpegSession getSessionId], [ffmpegSession getArguments], cancelGeneration);
         [ffmpegSession complete:[[ReturnCode alloc] init:returnCode]];
     } @catch (NSException *exception) {
         [ffmpegSession fail:exception];
@@ -1039,10 +1089,14 @@ int executeFFprobe(long sessionId, NSArray* arguments) {
 }
 
 + (void)ffprobeExecute:(FFprobeSession*)ffprobeSession {
+    [FFmpegKitConfig ffprobeExecute:ffprobeSession withCancelGeneration:executionCancelGenerationNow()];
+}
+
++ (void)ffprobeExecute:(FFprobeSession*)ffprobeSession withCancelGeneration:(long)cancelGeneration {
     [ffprobeSession startRunning];
     
     @try {
-        int returnCode = executeFFprobe([ffprobeSession getSessionId], [ffprobeSession getArguments]);
+        int returnCode = executeFFprobe([ffprobeSession getSessionId], [ffprobeSession getArguments], cancelGeneration);
         [ffprobeSession complete:[[ReturnCode alloc] init:returnCode]];
     } @catch (NSException *exception) {
         [ffprobeSession fail:exception];
@@ -1051,10 +1105,14 @@ int executeFFprobe(long sessionId, NSArray* arguments) {
 }
 
 + (void)getMediaInformationExecute:(MediaInformationSession*)mediaInformationSession withTimeout:(int)waitTimeout {
+    [FFmpegKitConfig getMediaInformationExecute:mediaInformationSession withTimeout:waitTimeout withCancelGeneration:executionCancelGenerationNow()];
+}
+
++ (void)getMediaInformationExecute:(MediaInformationSession*)mediaInformationSession withTimeout:(int)waitTimeout withCancelGeneration:(long)cancelGeneration {
     [mediaInformationSession startRunning];
     
     @try {
-        int returnCodeValue = executeFFprobe([mediaInformationSession getSessionId], [mediaInformationSession getArguments]);
+        int returnCodeValue = executeFFprobe([mediaInformationSession getSessionId], [mediaInformationSession getArguments], cancelGeneration);
         ReturnCode* returnCode = [[ReturnCode alloc] init:returnCodeValue];
         [mediaInformationSession complete:returnCode];
         if ([returnCode isValueSuccess]) {
@@ -1080,8 +1138,9 @@ int executeFFprobe(long sessionId, NSArray* arguments) {
 }
 
 + (void)asyncFFmpegExecute:(FFmpegSession*)ffmpegSession onDispatchQueue:(dispatch_queue_t)queue {
+    long cancelGeneration = executionCancelGenerationNow();
     dispatch_async(queue, ^{
-        [FFmpegKitConfig ffmpegExecute:ffmpegSession];
+        [FFmpegKitConfig ffmpegExecute:ffmpegSession withCancelGeneration:cancelGeneration];
 
         FFmpegSessionCompleteCallback completeCallback = [ffmpegSession getCompleteCallback];
         if (completeCallback != nil) {
@@ -1112,8 +1171,9 @@ int executeFFprobe(long sessionId, NSArray* arguments) {
 }
 
 + (void)asyncFFprobeExecute:(FFprobeSession*)ffprobeSession onDispatchQueue:(dispatch_queue_t)queue {
+    long cancelGeneration = executionCancelGenerationNow();
     dispatch_async(queue, ^{
-        [FFmpegKitConfig ffprobeExecute:ffprobeSession];
+        [FFmpegKitConfig ffprobeExecute:ffprobeSession withCancelGeneration:cancelGeneration];
 
         FFprobeSessionCompleteCallback completeCallback = [ffprobeSession getCompleteCallback];
         if (completeCallback != nil) {
@@ -1144,8 +1204,9 @@ int executeFFprobe(long sessionId, NSArray* arguments) {
 }
 
 + (void)asyncGetMediaInformationExecute:(MediaInformationSession*)mediaInformationSession onDispatchQueue:(dispatch_queue_t)queue withTimeout:(int)waitTimeout {
+    long cancelGeneration = executionCancelGenerationNow();
     dispatch_async(queue, ^{
-        [FFmpegKitConfig getMediaInformationExecute:mediaInformationSession withTimeout:waitTimeout];
+        [FFmpegKitConfig getMediaInformationExecute:mediaInformationSession withTimeout:waitTimeout withCancelGeneration:cancelGeneration];
 
         MediaInformationSessionCompleteCallback completeCallback = [mediaInformationSession getCompleteCallback];
         if (completeCallback != nil) {
@@ -1239,8 +1300,10 @@ int executeFFprobe(long sessionId, NSArray* arguments) {
          */
         @throw([NSException exceptionWithName:NSInvalidArgumentException reason:@"Session history size must not exceed the hard limit!" userInfo:nil]);
     } else if (pSessionHistorySize > 0) {
+        [sessionHistoryLock lock];
         sessionHistorySize = pSessionHistorySize;
         deleteExpiredSessions();
+        [sessionHistoryLock unlock];
     }
 }
 
