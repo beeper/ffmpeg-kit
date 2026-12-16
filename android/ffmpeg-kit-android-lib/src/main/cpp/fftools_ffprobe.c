@@ -1968,6 +1968,10 @@ static int read_interval_packets(AVTextFormatContext *tfc, InputFile *ifile,
         av_packet_unref(pkt);
     }
     av_packet_unref(pkt);
+    if (cancelRequested(globalSessionId)) {
+        ret = AVERROR_EXIT;
+        goto end;
+    }
     //Flush remaining frames that are cached in the decoder
     for (int i = 0; i < ifile->nb_streams; i++) {
         pkt->stream_index = i;
@@ -3886,5 +3890,5 @@ end:
 
     avformat_network_deinit();
 
-    return (ret < 0 && cancelRequested(globalSessionId)) ? 255 : (ret < 0);
+    return cancelRequested(globalSessionId) ? 255 : (ret < 0);
 }
