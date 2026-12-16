@@ -1,11 +1,7 @@
 # FFmpegKit (Beeper fork)
 
-This fork of [ffmpeg-kit](https://github.com/arthenica/ffmpeg-kit), which upstream retired, builds `FFmpeg`<sup>1</sup> for Android and iOS. `FFmpegKit` wraps the `FFmpeg` libraries and runs `ffmpeg`/`ffprobe` commands in-process.
-
-- Android: [android](android). Build with `build-android.sh`; the AAR is published as `com.beeper:ffmpeg-kit`. Builds use NDK r28b (`28.1.13356709`), which produces 16 KB-aligned libraries (see https://developer.android.com/guide/practices/page-sizes).
-- iOS: [apple](apple). Build with `build.sh`, which runs `ios.sh` and packages the xcframeworks.
-
-See [MAINTAINING.md](MAINTAINING.md) for how the fork is maintained and released.
+Beeper fork of [ffmpeg-kit](https://github.com/arthenica/ffmpeg-kit).
+`FFmpegKit` wraps the `FFmpeg`<sup>1</sup> libraries to run `ffmpeg`/`ffprobe` commands in-process.
 
 ## License
 
