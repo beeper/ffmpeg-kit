@@ -1,34 +1,36 @@
 apply plugin: 'com.android.library'
 apply plugin: 'maven-publish'
 
+base {
+    archivesName = "ffmpeg-kit"
+}
+
 android {
-    if (project.android.hasProperty("namespace")) {
-        namespace 'com.arthenica.ffmpegkit'
-    }
-    compileSdk 35
-    ndkVersion "28.1.13356709"
+    namespace = 'com.arthenica.ffmpegkit'
+    compileSdk = 35
+    ndkVersion = "28.1.13356709"
+    testBuildType = "release"
 
     defaultConfig {
-        minSdk 24
-        targetSdk 35
-        project.archivesBaseName = "ffmpeg-kit"
-        consumerProguardFiles "consumer-rules.pro"
+        minSdk = 24
+        targetSdk = 35
+        consumerProguardFiles("consumer-rules.pro")
     }
 
     buildTypes {
         release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            minifyEnabled = false
+            proguardFiles(getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro')
         }
     }
 
     buildFeatures {
-        aidl true
+        aidl = true
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_11
-        targetCompatibility JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
     }
 
     sourceSets {
@@ -57,17 +59,7 @@ android {
     }
 }
 
-task javadoc(type: Javadoc) {
-    title = 'FFmpegKit'
-    destinationDir = file("${projectDir}/../../docs/android/javadoc")
-    classpath += project.files(android.getBootClasspath().join(File.pathSeparator))
-    source = android.sourceSets.main.java.srcDirs
-    configurations.implementation.setCanBeResolved(true)
-    classpath += configurations.implementation
-}
-
 dependencies {
-    api 'com.arthenica:smart-exception-java:0.2.1'
     testImplementation "androidx.test.ext:junit:1.1.5"
     testImplementation 'org.json:json:20230618'
 }
@@ -81,7 +73,7 @@ afterEvaluate {
 
                 groupId = 'com.beeper'
                 artifactId = 'ffmpeg-kit'
-                version = "9.1-1"
+                version = "9.1-2"
             }
         }
 

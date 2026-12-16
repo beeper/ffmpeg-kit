@@ -32,8 +32,6 @@ import android.system.Os;
 import android.system.OsConstants;
 import android.util.SparseArray;
 
-import com.arthenica.smartexception.java.Exceptions;
-
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -128,8 +126,6 @@ public class FFmpegKitConfig {
     private static LogRedirectionStrategy globalLogRedirectionStrategy;
 
     static {
-
-        Exceptions.registerRootPackage("com.arthenica");
 
         uniqueIdGenerator = new AtomicInteger(1);
 
@@ -252,7 +248,7 @@ public class FFmpegKitConfig {
                     // NOTIFY SESSION CALLBACK DEFINED
                     session.getLogCallback().apply(log);
                 } catch (final Exception e) {
-                    android.util.Log.e(FFmpegKitConfig.TAG, String.format("Exception thrown inside session log callback.%s", Exceptions.getStackTraceString(e)));
+                    android.util.Log.e(FFmpegKitConfig.TAG, String.format("Exception thrown inside session log callback.%s", StackTraces.toString(e)));
                 }
             }
         }
@@ -265,7 +261,7 @@ public class FFmpegKitConfig {
                 // NOTIFY GLOBAL CALLBACK DEFINED
                 globalLogCallbackFunction.apply(log);
             } catch (final Exception e) {
-                android.util.Log.e(FFmpegKitConfig.TAG, String.format("Exception thrown inside global log callback.%s", Exceptions.getStackTraceString(e)));
+                android.util.Log.e(FFmpegKitConfig.TAG, String.format("Exception thrown inside global log callback.%s", StackTraces.toString(e)));
             }
         }
 
@@ -358,7 +354,7 @@ public class FFmpegKitConfig {
                     // NOTIFY SESSION CALLBACK IF DEFINED
                     ffmpegSession.getStatisticsCallback().apply(statistics);
                 } catch (final Exception e) {
-                    android.util.Log.e(FFmpegKitConfig.TAG, String.format("Exception thrown inside session statistics callback.%s", Exceptions.getStackTraceString(e)));
+                    android.util.Log.e(FFmpegKitConfig.TAG, String.format("Exception thrown inside session statistics callback.%s", StackTraces.toString(e)));
                 }
             }
         }
@@ -369,7 +365,7 @@ public class FFmpegKitConfig {
                 // NOTIFY GLOBAL CALLBACK IF DEFINED
                 globalStatisticsCallbackFunction.apply(statistics);
             } catch (final Exception e) {
-                android.util.Log.e(FFmpegKitConfig.TAG, String.format("Exception thrown inside global statistics callback.%s", Exceptions.getStackTraceString(e)));
+                android.util.Log.e(FFmpegKitConfig.TAG, String.format("Exception thrown inside global statistics callback.%s", StackTraces.toString(e)));
             }
         }
     }
@@ -483,7 +479,7 @@ public class FFmpegKitConfig {
             }
 
         } catch (final IOException e) {
-            android.util.Log.e(TAG, String.format("Failed to set font directory: %s.%s", Arrays.toString(fontDirectoryList.toArray()), Exceptions.getStackTraceString(e)));
+            android.util.Log.e(TAG, String.format("Failed to set font directory: %s.%s", Arrays.toString(fontDirectoryList.toArray()), StackTraces.toString(e)));
         } finally {
             if (reference.get() != null) {
                 try {
@@ -526,7 +522,7 @@ public class FFmpegKitConfig {
             Os.mkfifo(newFFmpegPipePath, OsConstants.S_IRWXU | OsConstants.S_IRWXG | OsConstants.S_IROTH);
             return newFFmpegPipePath;
         } catch (final ErrnoException e) {
-            android.util.Log.e(TAG, String.format("Failed to register new FFmpeg pipe %s.%s", newFFmpegPipePath, Exceptions.getStackTraceString(e)));
+            android.util.Log.e(TAG, String.format("Failed to register new FFmpeg pipe %s.%s", newFFmpegPipePath, StackTraces.toString(e)));
             return null;
         }
     }
@@ -771,7 +767,7 @@ public class FFmpegKitConfig {
             try {
                 apply.accept(callback, session);
             } catch (final Exception e) {
-                android.util.Log.e(FFmpegKitConfig.TAG, String.format("Exception thrown inside %s complete callback.%s", kind, Exceptions.getStackTraceString(e)));
+                android.util.Log.e(FFmpegKitConfig.TAG, String.format("Exception thrown inside %s complete callback.%s", kind, StackTraces.toString(e)));
             }
         }
     }
@@ -779,7 +775,7 @@ public class FFmpegKitConfig {
     private static void finish(final AbstractSession session, final int returnCode, final Exception failure, final int waitTimeout) {
         if (failure != null) {
             session.fail(failure);
-            android.util.Log.w(FFmpegKitConfig.TAG, String.format("Execute failed: %s.%s", FFmpegKitConfig.argumentsToString(session.getArguments()), Exceptions.getStackTraceString(failure)));
+            android.util.Log.w(FFmpegKitConfig.TAG, String.format("Execute failed: %s.%s", FFmpegKitConfig.argumentsToString(session.getArguments()), StackTraces.toString(failure)));
             return;
         }
 
@@ -907,7 +903,7 @@ public class FFmpegKitConfig {
             // workaround for https://issuetracker.google.com/issues/162440528: ANDROID_CREATE_DOCUMENT generating file names like "transcode.mp3 (2)"
             return new StringTokenizer(rawExtension, " .").nextToken();
         } catch (final Exception e) {
-            android.util.Log.w(TAG, String.format("Failed to extract extension from saf display name: %s.%s", safDisplayName, Exceptions.getStackTraceString(e)));
+            android.util.Log.w(TAG, String.format("Failed to extract extension from saf display name: %s.%s", safDisplayName, StackTraces.toString(e)));
             return "raw";
         }
     }
@@ -935,7 +931,7 @@ public class FFmpegKitConfig {
                 displayName = cursor.getString(cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME));
             }
         } catch (final Throwable t) {
-            android.util.Log.e(TAG, String.format("Failed to get %s column for %s.%s", DocumentsContract.Document.COLUMN_DISPLAY_NAME, uri.toString(), Exceptions.getStackTraceString(t)));
+            android.util.Log.e(TAG, String.format("Failed to get %s column for %s.%s", DocumentsContract.Document.COLUMN_DISPLAY_NAME, uri.toString(), StackTraces.toString(t)));
             throw t;
         }
 
@@ -995,7 +991,7 @@ public class FFmpegKitConfig {
         try {
             return safUrl.getContentResolver().openFileDescriptor(safUrl.getUri(), safUrl.getOpenMode());
         } catch (final Throwable t) {
-            android.util.Log.e(TAG, String.format("Failed to open SAF id: %d.%s", safId, Exceptions.getStackTraceString(t)));
+            android.util.Log.e(TAG, String.format("Failed to open SAF id: %d.%s", safId, StackTraces.toString(t)));
             return null;
         }
     }

@@ -21,8 +21,6 @@ package com.arthenica.ffmpegkit;
 
 import android.os.DeadObjectException;
 
-import com.arthenica.smartexception.java.Exceptions;
-
 import java.util.Date;
 import java.util.LinkedList;
 import java.util.List;
@@ -341,7 +339,7 @@ public abstract class AbstractSession implements Session {
         if (exception instanceof DeadObjectException) {
             this.returnCode = new ReturnCode(ReturnCode.WORKER_DIED);
         }
-        this.failStackTrace = Exceptions.getStackTraceString(exception);
+        this.failStackTrace = StackTraces.toString(exception);
         this.state = SessionState.FAILED;
         this.endTime = new Date();
     }
