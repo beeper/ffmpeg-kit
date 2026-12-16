@@ -186,6 +186,14 @@ static const char *video_codec_name = NULL;
 #define SHOW_OPTIONAL_FIELDS_ALWAYS      1
 static int show_optional_fields = SHOW_OPTIONAL_FIELDS_AUTO;
 
+extern __thread long globalSessionId;
+extern int cancelRequested(long sessionId);
+
+static int ffprobe_interrupt_cb(void *ctx)
+{
+    return cancelRequested(globalSessionId);
+}
+
 static char *output_format;
 static char *stream_specifier;
 static char *show_data_hash;
@@ -1898,6 +1906,11 @@ static int read_interval_packets(AVTextFormatContext *tfc, InputFile *ifile,
         goto end;
     }
     while (!av_read_frame(fmt_ctx, pkt)) {
+        if (cancelRequested(globalSessionId)) {
+            ret = AVERROR_EXIT;
+            av_packet_unref(pkt);
+            break;
+        }
         if (fmt_ctx->nb_streams > nb_streams) {
             REALLOCZ_ARRAY_STREAM(nb_streams_frames,  nb_streams, fmt_ctx->nb_streams);
             REALLOCZ_ARRAY_STREAM(nb_streams_packets, nb_streams, fmt_ctx->nb_streams);
@@ -2815,6 +2828,9 @@ static int open_input_file(InputFile *ifile, const char *filename,
     fmt_ctx = avformat_alloc_context();
     if (!fmt_ctx)
         return AVERROR(ENOMEM);
+
+    fmt_ctx->interrupt_callback.callback = ffprobe_interrupt_cb;
+    fmt_ctx->interrupt_callback.opaque = NULL;
 
     err = set_decoders(fmt_ctx);
     if (err < 0)
@@ -3870,5 +3886,5 @@ end:
 
     avformat_network_deinit();
 
-    return ret < 0;
+    return (ret < 0 && cancelRequested(globalSessionId)) ? 255 : (ret < 0);
 }
