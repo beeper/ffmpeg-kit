@@ -1,6 +1,10 @@
 apply plugin: 'com.android.library'
 apply plugin: 'maven-publish'
 
+base {
+    archivesName = "ffmpeg-kit"
+}
+
 android {
     if (project.android.hasProperty("namespace")) {
         namespace 'com.arthenica.ffmpegkit'
@@ -11,7 +15,6 @@ android {
     defaultConfig {
         minSdk 24
         targetSdk 35
-        project.archivesBaseName = "ffmpeg-kit"
         consumerProguardFiles "consumer-rules.pro"
     }
 
@@ -55,15 +58,6 @@ android {
             withSourcesJar()
         }
     }
-}
-
-task javadoc(type: Javadoc) {
-    title = 'FFmpegKit'
-    destinationDir = file("${projectDir}/../../docs/android/javadoc")
-    classpath += project.files(android.getBootClasspath().join(File.pathSeparator))
-    source = android.sourceSets.main.java.srcDirs
-    configurations.implementation.setCanBeResolved(true)
-    classpath += configurations.implementation
 }
 
 dependencies {
