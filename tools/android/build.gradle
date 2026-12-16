@@ -6,32 +6,30 @@ base {
 }
 
 android {
-    if (project.android.hasProperty("namespace")) {
-        namespace 'com.arthenica.ffmpegkit'
-    }
-    compileSdk 35
-    ndkVersion "28.1.13356709"
+    namespace = 'com.arthenica.ffmpegkit'
+    compileSdk = 35
+    ndkVersion = "28.1.13356709"
 
     defaultConfig {
-        minSdk 24
-        targetSdk 35
-        consumerProguardFiles "consumer-rules.pro"
+        minSdk = 24
+        targetSdk = 35
+        consumerProguardFiles("consumer-rules.pro")
     }
 
     buildTypes {
         release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            minifyEnabled = false
+            proguardFiles(getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro')
         }
     }
 
     buildFeatures {
-        aidl true
+        aidl = true
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_11
-        targetCompatibility JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
     }
 
     sourceSets {
