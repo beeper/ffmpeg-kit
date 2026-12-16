@@ -21,7 +21,6 @@ package com.arthenica.ffmpegkit;
 
 import android.os.Build;
 
-import com.arthenica.smartexception.java.Exceptions;
 
 /**
  * <p>Responsible of loading native libraries.
@@ -54,7 +53,7 @@ public class NativeLoader {
                 nativeFFmpegKitLoaded = true;
                 AbiDetect.setArmV7aNeonLoaded();
             } catch (final Error e) {
-                android.util.Log.i(FFmpegKitConfig.TAG, String.format("NEON supported armeabi-v7a ffmpegkit library not found. Loading default armeabi-v7a library.%s", Exceptions.getStackTraceString(e)));
+                android.util.Log.i(FFmpegKitConfig.TAG, String.format("NEON supported armeabi-v7a ffmpegkit library not found. Loading default armeabi-v7a library.%s", StackTraces.toString(e)));
             }
         }
 

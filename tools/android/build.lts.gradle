@@ -1,35 +1,35 @@
 apply plugin: 'com.android.library'
 
+base {
+    archivesName = "ffmpeg-kit"
+}
+
 android {
-    if (project.android.hasProperty("namespace")) {
-        namespace 'com.arthenica.ffmpegkit'
-    }
-    compileSdk 35
-    ndkVersion "28.1.13356709"
+    namespace = 'com.arthenica.ffmpegkit'
+    compileSdk = 35
+    ndkVersion = "28.1.13356709"
+    testBuildType = "release"
 
     defaultConfig {
-        minSdk 16
-        targetSdk 35
-        versionCode 160810
-        versionName "8.1.LTS"
-        project.archivesBaseName = "ffmpeg-kit"
-        consumerProguardFiles "consumer-rules.pro"
+        minSdk = 16
+        targetSdk = 35
+        consumerProguardFiles("consumer-rules.pro")
     }
 
     buildTypes {
         release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            minifyEnabled = false
+            proguardFiles(getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro')
         }
     }
 
     buildFeatures {
-        aidl true
+        aidl = true
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
     }
 
     sourceSets {
@@ -51,17 +51,7 @@ android {
     }
 }
 
-task javadoc(type: Javadoc) {
-    title = 'FFmpegKit'
-    destinationDir = file("${projectDir}/../../docs/android/javadoc")
-    classpath += project.files(android.getBootClasspath().join(File.pathSeparator))
-    source = android.sourceSets.main.java.srcDirs
-    configurations.implementation.setCanBeResolved(true)
-    classpath += configurations.implementation
-}
-
 dependencies {
-    api 'com.arthenica:smart-exception-java:0.2.1'
     testImplementation "androidx.test.ext:junit:1.1.5"
     testImplementation 'org.json:json:20230618'
 }

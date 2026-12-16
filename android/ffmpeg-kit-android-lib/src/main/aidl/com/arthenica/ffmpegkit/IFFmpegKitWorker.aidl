@@ -26,10 +26,12 @@ interface IFFmpegKitWorker {
     /**
      * Runs one FFmpeg or FFprobe execution and returns its return code after all of its logs and
      * statistics were delivered to <code>execution</code>. The other arguments are the caller's
-     * process-wide settings, which are applied before the execution starts.
+     * process-wide settings, which are applied before the execution starts. If the worker crashes
+     * during the execution, it writes a backtrace to <code>crashReport</code>.
      */
     int execute(boolean ffprobe, long sessionId, in String[] arguments, IFFmpegKitExecution execution,
-            boolean redirectionEnabled, int logLevel, in Map environment, in int[] ignoredSignals);
+            boolean redirectionEnabled, int logLevel, in Map environment, in int[] ignoredSignals,
+            in ParcelFileDescriptor crashReport);
 
     oneway void cancel(IFFmpegKitExecution execution);
 

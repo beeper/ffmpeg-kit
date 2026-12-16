@@ -3,7 +3,6 @@ name: ios build scripts
 on:
   push:
     branches:
-      - development
       - main
     paths:
       - '.github/workflows/ios-build-scripts.yml'
@@ -11,11 +10,9 @@ on:
       - '!apple/README.md'
       - 'scripts/**'
       - 'tools/**'
-      - 'apple.sh'
       - 'ios.sh'
   pull_request:
     branches:
-      - development
       - main
     paths:
       - '.github/workflows/ios-build-scripts.yml'
@@ -23,7 +20,6 @@ on:
       - '!apple/README.md'
       - 'scripts/**'
       - 'tools/**'
-      - 'apple.sh'
       - 'ios.sh'
 
 jobs:

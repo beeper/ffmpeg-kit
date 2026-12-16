@@ -27,7 +27,7 @@
 #include "libavutil/ffversion.h"
 
 /** Library version string */
-#define FFMPEG_KIT_VERSION "8.1"
+#define FFMPEG_KIT_VERSION "9.1"
 
 /** Defines tag used for Android logging. */
 #define LIB_NAME "ffmpeg-kit"
@@ -130,5 +130,12 @@ JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_ignoreNative
  * Signature: (J)I
  */
 JNIEXPORT int JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_messagesInTransmit(JNIEnv *env, jclass object, jlong id);
+
+/*
+ * Class:     com_arthenica_ffmpegkit_FFmpegKitWorker
+ * Method:    setNativeCrashReport
+ * Signature: (I)V
+ */
+JNIEXPORT void JNICALL Java_com_arthenica_ffmpegkit_FFmpegKitWorker_setNativeCrashReport(JNIEnv *env, jclass object, jint fd);
 
 #endif /* FFMPEG_KIT_H */

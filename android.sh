@@ -32,6 +32,7 @@ export GPL_ENABLED="no"
 DISPLAY_HELP=""
 BUILD_FULL=""
 BUILD_RELEASE=""
+BUILD_LOCAL=""
 BUILD_TYPE_ID=""
 BUILD_VERSION=$(git describe --tags --always 2>>"${BASEDIR}"/build.log)
 
@@ -112,6 +113,9 @@ while [ ! $# -eq 0 ]; do
   --release)
     BUILD_RELEASE="1"
     ;;
+  --local)
+    BUILD_LOCAL="1"
+    ;;
   --enable-gpl)
     export GPL_ENABLED="yes"
     ;;
@@ -187,7 +191,6 @@ fi
 
 # SET API LEVEL IN build.gradle
 ${SED_INLINE} "s/minSdkVersion .*/minSdkVersion ${API}/g" "${BASEDIR}"/android/ffmpeg-kit-android-lib/build.gradle 1>>"${BASEDIR}"/build.log 2>&1
-${SED_INLINE} "s/versionCode ..0/versionCode ${API}0/g" "${BASEDIR}"/android/ffmpeg-kit-android-lib/build.gradle 1>>"${BASEDIR}"/build.log 2>&1
 
 echo -e "\nBuilding ffmpeg-kit ${BUILD_TYPE_ID}library for Android\n"
 echo -e -n "INFO: Building ffmpeg-kit ${BUILD_VERSION} ${BUILD_TYPE_ID}library for Android: " 1>>"${BASEDIR}"/build.log 2>&1
@@ -389,6 +392,13 @@ if [[ -n ${ANDROID_ARCHITECTURES} ]]; then
       ./gradlew publishReleasePublicationToGitHubPackagesRepository 1>>"${BASEDIR}"/build.log 2>&1
       if [ $? -ne 0 ]; then
         echo -e "release failed, check build.log for details\n"
+        exit 1
+      fi
+    fi
+    if [[ ${BUILD_LOCAL} -eq 1 ]]; then
+      ./gradlew publishReleasePublicationToMavenLocal 1>>"${BASEDIR}"/build.log 2>&1
+      if [ $? -ne 0 ]; then
+        echo -e "publishing to Maven local failed, check build.log for details\n"
         exit 1
       fi
     fi

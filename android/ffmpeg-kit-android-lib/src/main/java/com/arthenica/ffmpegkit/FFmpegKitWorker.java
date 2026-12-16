@@ -29,8 +29,6 @@ import android.os.RemoteException;
 import android.os.SystemClock;
 import android.system.OsConstants;
 
-import com.arthenica.smartexception.java.Exceptions;
-
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -108,11 +106,16 @@ public abstract class FFmpegKitWorker extends Service {
 
         @Override
         public int execute(final boolean ffprobe, final long sessionId, final String[] arguments, final IFFmpegKitExecution execution,
-                           final boolean redirectionEnabled, final int logLevel, final Map environment, final int[] ignoredSignals) {
+                           final boolean redirectionEnabled, final int logLevel, final Map environment, final int[] ignoredSignals,
+                           final ParcelFileDescriptor crashReport) {
             if (!startExecution(sessionId, execution)) {
+                closeQuietly(crashReport);
                 return ReturnCode.CANCEL;
             }
 
+            // The native side keeps a duplicate of the descriptor
+            setNativeCrashReport(crashReport.getFd());
+            closeQuietly(crashReport);
             try {
                 // The caller's cancel may have arrived before startExecution() registered the
                 // execution. Cancels from now on reach the native session.
@@ -138,6 +141,7 @@ public abstract class FFmpegKitWorker extends Service {
                 }
                 return returnCode;
             } finally {
+                setNativeCrashReport(-1);
                 finishExecution();
             }
         }
@@ -265,6 +269,13 @@ public abstract class FFmpegKitWorker extends Service {
         }
     }
 
+    private static void closeQuietly(final ParcelFileDescriptor descriptor) {
+        try {
+            descriptor.close();
+        } catch (final IOException ignored) {
+        }
+    }
+
     private static String getVersionWithLTS() {
         if (AbiDetect.isNativeLTSBuild()) {
             return String.format("%s-lts", getNativeVersion());
@@ -351,7 +362,7 @@ public abstract class FFmpegKitWorker extends Service {
                 return fd;
             }
         } catch (final Exception e) {
-            android.util.Log.e(FFmpegKitConfig.TAG, String.format("Failed to open SAF id: %d.%s", safId, Exceptions.getStackTraceString(e)));
+            android.util.Log.e(FFmpegKitConfig.TAG, String.format("Failed to open SAF id: %d.%s", safId, StackTraces.toString(e)));
         }
 
         return 0;
@@ -377,7 +388,7 @@ public abstract class FFmpegKitWorker extends Service {
             parcelFileDescriptor.close();
             return 1;
         } catch (final IOException e) {
-            android.util.Log.e(FFmpegKitConfig.TAG, String.format("Failed to close SAF fd: %d.%s", fileDescriptor, Exceptions.getStackTraceString(e)));
+            android.util.Log.e(FFmpegKitConfig.TAG, String.format("Failed to close SAF fd: %d.%s", fileDescriptor, StackTraces.toString(e)));
             return 0;
         }
     }
@@ -400,7 +411,7 @@ public abstract class FFmpegKitWorker extends Service {
             final ParcelFileDescriptor descriptor = current.execution.openFile(new String(path, StandardCharsets.UTF_8), flags, errno);
             return descriptor != null ? descriptor.detachFd() : -errno[0];
         } catch (final Exception e) {
-            android.util.Log.e(FFmpegKitConfig.TAG, String.format("Failed to open a file.%s", Exceptions.getStackTraceString(e)));
+            android.util.Log.e(FFmpegKitConfig.TAG, String.format("Failed to open a file.%s", StackTraces.toString(e)));
             return -OsConstants.EIO;
         }
     }
@@ -421,7 +432,7 @@ public abstract class FFmpegKitWorker extends Service {
         try {
             return current.execution.checkFile(new String(path, StandardCharsets.UTF_8), mask);
         } catch (final Exception e) {
-            android.util.Log.e(FFmpegKitConfig.TAG, String.format("Failed to check a file.%s", Exceptions.getStackTraceString(e)));
+            android.util.Log.e(FFmpegKitConfig.TAG, String.format("Failed to check a file.%s", StackTraces.toString(e)));
             return -OsConstants.EIO;
         }
     }
@@ -460,4 +471,11 @@ public abstract class FFmpegKitWorker extends Service {
     private static native int setNativeEnvironmentVariable(String variableName, String variableValue);
 
     private static native void ignoreNativeSignal(int signum);
+
+    /**
+     * Sets where a native crash during the current execution is reported to.
+     *
+     * @param fd file descriptor that receives the report, or -1 to stop reporting
+     */
+    private static native void setNativeCrashReport(int fd);
 }
