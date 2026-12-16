@@ -100,6 +100,7 @@ int configuredLogLevel = LevelAVLogInfo;
 static pthread_mutex_t executionMutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t executionCondition = PTHREAD_COND_INITIALIZER;
 static int executionRunning = 0;
+static long executionRunningSessionId = 0;
 static long executionCancelGeneration = 0;
 
 /** Forward declaration for function defined in fftools_ffmpeg.c */
@@ -479,6 +480,7 @@ int executionLock(long sessionId, long cancelGeneration) {
         return 0;
     }
     executionRunning = 1;
+    executionRunningSessionId = sessionId;
     pthread_mutex_unlock(&executionMutex);
 
     av_log_set_level(configuredLogLevel);
@@ -504,6 +506,9 @@ void executionUnlock(void) {
 void executionCancelAll(void) {
     pthread_mutex_lock(&executionMutex);
     executionCancelGeneration++;
+    if (executionRunning) {
+        cancelSession(executionRunningSessionId);
+    }
     pthread_cond_broadcast(&executionCondition);
     pthread_mutex_unlock(&executionMutex);
 }
