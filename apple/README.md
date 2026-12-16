@@ -1,4 +1,4 @@
-# FFmpegKit for iOS, macOS and tvOS
+# FFmpegKit for iOS
 
 ### 1. Features
 #### 1.1 iOS
@@ -11,36 +11,16 @@
 - Can be built with `-fembed-bitcode` flag
 - Creates shared `frameworks` and `xcframeworks`
 
-#### 1.2 macOS
-- Supports `macOS SDK 10.15+` on Main releases and `macOS SDK 10.12+` on LTS releases
-- Includes `arm64` and `x86_64` architectures
-- Objective-C API
-- Camera access
-- `ARC` enabled library
-- Creates shared `frameworks` and `xcframeworks`
-
-#### 1.3 tvOS
-- Supports `tvOS SDK 11.0+` on Main releases and `tvOS SDK 10.0+` on LTS releases
-- Includes `arm64`, `arm64-simulator` and `x86_64` architectures
-- Objective-C API
-- `ARC` enabled library
-- Can be built with `-fembed-bitcode` flag
-- Creates shared `frameworks` and `xcframeworks`
-
 ### 2. Building
 
-Run `ios.sh`/`macos.sh`/`tvos.sh` inside the project root to build `ffmpeg-kit` and `ffmpeg` shared libraries
-for a platform.
+Run `ios.sh` inside the project root to build `ffmpeg-kit` and `ffmpeg` shared libraries.
 
-Optionally, use `apple.sh` to combine bundles created by these three scripts in a single bundle.
-
-Please note that `FFmpegKit` project repository includes the source code of `FFmpegKit` only. `ios.sh`, `macos.sh` and 
-`tvos.sh` need network connectivity and internet access to `github.com` in order to download the source code of
+Please note that `FFmpegKit` project repository includes the source code of `FFmpegKit` only. `ios.sh` needs network connectivity and internet access to `github.com` in order to download the source code of
 `FFmpeg` and external libraries enabled.
 
 #### 2.1 Prerequisites
 
-`ios.sh`, `macos.sh` and `tvos.sh` require the following tools and packages.
+`ios.sh` requires the following tools and packages.
 
 ##### 2.1.1 iOS
 
@@ -48,19 +28,7 @@ Please note that `FFmpegKit` project repository includes the source code of `FFm
 - **iOS SDK 10** or later
 - **Command Line Tools**
 
-##### 2.1.2 macOS
-
-- **Xcode 8.0** or later
-- **macOS SDK 10.12** or later
-- **Command Line Tools**
-
-##### 2.1.3 tvOS
-
-- **Xcode 8.0** or later
-- **tvOS SDK 10.0** or later
-- **Command Line Tools**
-
-##### 2.1.4 Packages
+##### 2.1.2 Packages
 
 Use your package manager (brew, etc.) to install the following packages.
 
@@ -75,10 +43,6 @@ Use `--enable-<library name>` flag to support additional external or system libr
 
 ```
 ./ios.sh --enable-fontconfig --disable-armv7
-
-./macos.sh --enable-freetype --enable-macos-avfoundation --disable-arm64
-
-./tv.sh --enable-dav1d --enable-libvpx --disable-arm64-simulator
 ```
 
 Run `--help` to see all available build options.
@@ -92,14 +56,8 @@ Use `--lts` option to build lts binaries for each architecture.
 All libraries created can be found under the `prebuilt` directory.
 
 - `iOS` `xcframeworks` for `Main` builds are located under the `bundle-apple-xcframework-ios` folder.
-- `macOS` `xcframeworks` for `Main` builds are located under the `bundle-apple-xcframework-macos` folder.
-- `tvOS` `xcframeworks` for `Main` builds are located under the `bundle-apple-xcframework-tvos` folder.
 - `iOS` `frameworks` for `Main` builds are located under the `bundle-apple-framework-ios` folder.
 - `iOS` `frameworks` for `LTS` builds are located under the `bundle-apple-framework-ios-lts` folder.
-- `macOS` `frameworks` for `Main` builds are located under the `bundle-apple-framework-macos` folder.
-- `macOS` `frameworks` for `LTS` builds are located under the `bundle-apple-framework-macos-lts` folder.
-- `tvOS` `frameworks` for `Main` builds are located under the `bundle-apple-framework-tvos` folder.
-- `tvOS` `frameworks` for `LTS` builds are located under the `bundle-apple-framework-tvos-lts` folder.
 
 ### 3. Using
 
@@ -113,15 +71,7 @@ All libraries created can be found under the `prebuilt` directory.
     pod 'ffmpeg-kit-ios-full', '~> 6.0'
     ```
 
-    - macOS
-    ```yaml
-    pod 'ffmpeg-kit-macos-full', '~> 6.0'
-    ```
 
-    - tvOS
-    ```yaml
-    pod 'ffmpeg-kit-tvos-full', '~> 6.0'
-    ```
 
 2. Execute synchronous `FFmpeg` commands.
 
@@ -310,5 +260,5 @@ All libraries created can be found under the `prebuilt` directory.
 
 ### 4. Test Application
 
-You can see how `FFmpegKit` is used inside an application by running `iOS`, `macOS` and `tvOS` test applications 
+You can see how `FFmpegKit` is used inside an application by running `iOS` test applications 
 developed under the [FFmpegKit Test](https://github.com/arthenica/ffmpeg-kit-test) project.

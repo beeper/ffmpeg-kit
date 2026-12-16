@@ -122,7 +122,6 @@ Git authorship names whoever actually made the commit. When code from ffmpeg-kit
 
 ## Not covered by the vendor branch
 
-- `linux/src/fftools_*` isn't built by this fork and isn't tracked.
 - Library pins other than FFmpeg (dav1d, libvpx, ...) live only in `scripts/source.sh`. Bump them there.
 
 ## Releases
