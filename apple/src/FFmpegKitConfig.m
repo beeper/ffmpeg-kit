@@ -38,7 +38,7 @@
 #import "SessionState.h"
 
 /** Global library version */
-NSString* const FFmpegKitVersion = @"6.0";
+NSString* const FFmpegKitVersion = @"9.1";
 
 /**
  * Prefix of named pipes created by ffmpeg-kit.
