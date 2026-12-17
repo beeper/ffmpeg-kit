@@ -1,0 +1,63 @@
+name: upstream bump
+
+on:
+  schedule:
+    - cron: '0 14 * * 1'
+  workflow_dispatch:
+    inputs:
+      name:
+        description: Library name; branches are named upstream-bump/<name>-<version>
+        type: string
+        default: ffmpeg
+      base-branch:
+        description: Branch that ships the library
+        type: string
+        default: main
+      bump:
+        description: Open a bump pull request if upstream has a new release
+        type: boolean
+        default: true
+      release:
+        description: Publish merged bump pull requests and open the beeper/beeper pull request
+        type: boolean
+        default: true
+
+permissions: {}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      bump: ${{ steps.plan.outputs.bump }}
+      release: ${{ steps.plan.outputs.release }}
+    steps:
+      - id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          BUMP: ${{ inputs.bump }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          if [ "$EVENT" = schedule ]; then
+            [ "$(date -u +%d)" -le 7 ] && BUMP=true || BUMP=false
+            RELEASE=true
+          fi
+          echo "bump=$BUMP" >> "$GITHUB_OUTPUT"
+          echo "release=$RELEASE" >> "$GITHUB_OUTPUT"
+
+  ffmpeg:
+    needs: plan
+    permissions:
+      contents: write
+      actions: write
+      pull-requests: write
+      packages: read
+    uses: ./.github/workflows/native-fork-bump.yml
+    with:
+      name: ${{ inputs.name || 'ffmpeg' }}
+      base-branch: ${{ inputs.base-branch || 'main' }}
+      build-workflow: android-release.yml
+      bump: ${{ needs.plan.outputs.bump == 'true' }}
+      release: ${{ needs.plan.outputs.release == 'true' }}
+      app-labels: dependencies,android,to be tested
+    secrets: inherit

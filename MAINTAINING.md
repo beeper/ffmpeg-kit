@@ -94,6 +94,15 @@ This is recorded so the setup can be checked or reproduced. You don't need it fo
 
 For a point release (e.g. 8.1.3 to 8.1.4), steps 2, 4 and 5 are usually empty or trivial.
 
+## Automated bumps
+
+The `upstream bump` workflow (`.github/workflows/upstream-bump.yml`, logic in `.github/upstream-bump/`) follows the FFmpeg line that `scripts/source.sh` ships on `main`. In the first week of a month it opens a bump PR for a newer point release of that line. A new major or minor line only prints a notice.
+
+- The fftools import goes on the bump branch, not on `vendor/fftools`. The PR is titled `[merge only, never squash/rebase]` because the import commit has to stay in `main`'s history: after the merge, the next run fast-forwards `vendor/fftools` to that commit. A squash or rebase gives it a new hash, the sync refuses it, and the next bump merges against the wrong base.
+- The import is refused if its tag isn't strictly newer than `main`'s version and than the newest `Import fftools from FFmpeg <tag>` commit on `vendor/fftools`.
+- The build job diffs the defined `b`/`B`/`d`/`D` symbols of `libffmpegkit.so` against the previous release's AAR and fails, leaving the PR a draft, when a new one appears. Add each new global to the matching cleanup function, or note why it needs none, then mark the PR ready by hand.
+- After the PR is merged, the next scheduled run tags the merge commit, publishes the AAR and opens the bump PR in beeper/beeper. A bump that needs manual conflict resolution fails the run and follows the procedure above.
+
 ## Threading
 
 The fftools copies use FFmpeg's plain globals, as upstream does. ffmpeg and ffprobe share some of them (cmdutils options, the `-report` file, the log callback), so `ffmpegkit.c` (`FFmpegKitConfig.m` on Apple platforms) runs one FFmpeg or FFprobe execution at a time behind a single process-wide lock. Other sessions wait for the lock; a session cancelled while waiting returns 255 without running. Before each run, `ffmpeg_var_cleanup()`, `ffmpeg_opt_var_cleanup()` and `ffprobe_var_cleanup()` reset every mutable global to its initial value. When a bump adds a global, add it there too. To list candidates, compile the fftools objects and check `nm` for `b`/`d` symbols.
